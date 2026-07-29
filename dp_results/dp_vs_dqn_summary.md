@@ -7,10 +7,10 @@ Exact value-iteration solution of the same MDP (identical parameters and reward 
 | Scenario | DRL (paper) | DP (exact) | Difference |
 |---|---|---|---|
 | BL | $3,082 | $3,101 | +0.6% |
-| OG | n/r | $3,824 | — |
+| OG | $3,784 | $3,824 | +1.1% |
 | OB | $1,036 | $1,061 | +2.4% |
 | UG | $4,545 | $4,580 | +0.8% |
-| UB | n/r | $1,829 | — |
+| UB | $1,808 | $1,829 | +1.2% |
 
 ## Annual culling rate (%) and herd structure
 
