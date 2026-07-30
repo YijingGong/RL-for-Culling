@@ -59,6 +59,15 @@ mac_range = range(21)
 mip_range = range(10)
 disease_range = range(2)
 
+# Production Q-tables carry a 5th state dimension: the persistent per-cow
+# production level (parity, mac, mip, disease, prod_level). All extraction code
+# below works on the 4-tuple (parity, mac, mip, disease), so we fix the cow at the
+# average production level and collapse the tables to 4-tuples at load time.
+# VIZ_PROD_LEVEL = 1.0 is the average producer; change it to visualize the policy
+# for a higher/lower producer.
+PROD_LEVELS = [0.7, 0.85, 1.0, 1.15, 1.3]
+VIZ_PROD_LEVEL = 1.0
+
 # Conception MACs: cow conceives at MAC-1, first observed pregnant (MIP=1) at this MAC
 TRACK_START_MACS = (4, 7, 10)
 MAX_OPEN_MAC = 19
@@ -76,6 +85,26 @@ def load_pkl(filename):
     return q_table, rewards, epsilon
 
 
+def project_to_prod_level(q_table, prod_level=VIZ_PROD_LEVEL):
+    """Collapse 5-tuple (parity, mac, mip, disease, prod_level) states to the
+    4-tuple keys the extraction code expects, keeping only the given production
+    level.
+
+    4-tuple tables (older data format, no production level) are returned unchanged.
+    """
+    if not q_table:
+        return q_table
+    sample_key = next(iter(q_table))
+    if len(sample_key) == 5:
+        projected = {k[:4]: v for k, v in q_table.items() if k[4] == prod_level}
+        if not projected:
+            raise ValueError(
+                f"No states found at production level={prod_level}. "
+                f"Available levels: {sorted({k[4] for k in q_table})}")
+        return projected
+    return q_table
+
+
 def add_subplot_label(ax, label, fontsize=16, x=-0.08, y=1.05):
     ax.text(x, y, f"({label})", transform=ax.transAxes,
             fontsize=fontsize, fontweight='bold', va='top', ha='left')
@@ -89,6 +118,7 @@ def auto_discover_files(collected_dir, scenario=None):
         for seed in SEEDS:
             for pattern in [
                 os.path.join(collected_dir, f"DQN_{sc}_seed{seed}.pkl"),
+                os.path.join(collected_dir, f"DQN_prod_{sc}_seed{seed}.pkl"),
                 os.path.join(collected_dir, f"DQN_{sc}_{seed}.pkl"),
             ]:
                 if os.path.exists(pattern):
@@ -422,8 +452,9 @@ def save_mastitis_cost_csv(table, scenario_code, output_dir):
 
 def plot_heatmap(ax, heatmap, parities, macs, title, cmap="RdYlGn",
                  ylabel="Parity", xlabel="Month After Calving (MAC)",
-                 cbar_label="Q(Keep) \u2212 Q(Replace)", symmetric=True):
-    """Shared heatmap plotting."""
+                 cbar_label="Q(Keep) \u2212 Q(Replace)", symmetric=True,
+                 fs_scale=1.0):
+    """Shared heatmap plotting. fs_scale shrinks/grows all font sizes together."""
     if np.any(~np.isnan(heatmap)):
         if symmetric:
             vmax = np.nanmax(np.abs(heatmap))
@@ -436,30 +467,35 @@ def plot_heatmap(ax, heatmap, parities, macs, title, cmap="RdYlGn",
 
     im = ax.imshow(heatmap, aspect="auto", cmap=cmap, origin="lower",
                    vmin=vmin, vmax=vmax)
-    ax.set_xlabel(xlabel, fontsize=10)
-    ax.set_ylabel(ylabel, fontsize=10)
-    ax.set_title(title, fontsize=11, fontweight="bold")
+    ax.set_xlabel(xlabel, fontsize=10 * fs_scale)
+    ax.set_ylabel(ylabel, fontsize=10 * fs_scale)
+    ax.set_title(title, fontsize=11 * fs_scale, fontweight="bold")
     ax.set_xticks(np.arange(len(macs)))
-    ax.set_xticklabels(macs, fontsize=7)
+    ax.set_xticklabels(macs, fontsize=7 * fs_scale)
     ax.set_yticks(np.arange(len(parities)))
-    ax.set_yticklabels(parities, fontsize=9)
+    ax.set_yticklabels(parities, fontsize=9 * fs_scale)
     cbar = plt.colorbar(im, ax=ax, shrink=0.85)
-    cbar.set_label(cbar_label, fontsize=9)
-    
+    cbar.set_label(cbar_label, fontsize=9 * fs_scale)
+    cbar.ax.tick_params(labelsize=8 * fs_scale)
+
     # Add range text box in upper-left corner
     actual_min = np.nanmin(heatmap)
     actual_max = np.nanmax(heatmap)
     range_text = f"Range: [{actual_min:.0f}, {actual_max:.0f}]"
     ax.text(0.02, 0.98, range_text, transform=ax.transAxes,
-            fontsize=8, verticalalignment='top', horizontalalignment='left',
-            bbox=dict(boxstyle='round', facecolor='lightyellow', 
+            fontsize=8 * fs_scale, verticalalignment='top', horizontalalignment='left',
+            bbox=dict(boxstyle='round', facecolor='lightyellow',
                      edgecolor='black', alpha=0.7))
-    
+
     return im
 
 
-def plot_line_chart_combined(q_tables, parity, title, ax, smooth=True):
-    """Line plot with healthy (solid) and mastitis (dashed) overlaid."""
+def plot_line_chart_combined(q_tables, parity, title, ax, smooth=True,
+                             fs_scale=1.0, ylabel="Q(Keep) − Q(Replace)"):
+    """Line plot with healthy (solid) and mastitis (dashed) overlaid.
+
+    fs_scale shrinks/grows all font sizes together; ylabel overrides the y-axis label.
+    """
     track_colors = ["#1f77b4", "#e377c2", "#f28e2b"]
     open_color = "#555555"
 
@@ -470,7 +506,7 @@ def plot_line_chart_combined(q_tables, parity, title, ax, smooth=True):
 
     for disease in [0, 1]:
         ls, marker, fillstyle, alpha = disease_styles[disease]
-        health_label = "" if disease == 0 else ", Mastitis"
+        health_label = ", no CM" if disease == 0 else ", CM"
 
         # Pregnant cow tracks
         for i, start_mac in enumerate(TRACK_START_MACS):
@@ -517,12 +553,13 @@ def plot_line_chart_combined(q_tables, parity, title, ax, smooth=True):
                            alpha=0.06 if disease == 1 else 0.08, color=open_color)
 
     ax.axhline(y=0, color="black", linestyle="--", linewidth=1, alpha=0.5)
-    ax.set_xlabel("Month After Calving (MAC)", fontsize=10)
+    ax.set_xlabel("Month After Calving (MAC)", fontsize=10 * fs_scale)
     ax.set_xticks(range(0, 21, 2))
     ax.set_xlim(0.5, 20.5)
-    ax.set_ylabel("Q(Keep) \u2212 Q(Replace)", fontsize=10)
-    ax.set_title(title, fontsize=11, fontweight="bold")
-    ax.legend(fontsize=6.5, loc="best", ncol=2, columnspacing=0.8,
+    ax.set_ylabel(ylabel, fontsize=10 * fs_scale)
+    ax.set_title(title, fontsize=11 * fs_scale, fontweight="bold")
+    ax.tick_params(labelsize=9 * fs_scale)
+    ax.legend(fontsize=6.5 * fs_scale, loc="best", ncol=2, columnspacing=0.8,
              handlelength=2.5, handletextpad=0.4)
     ax.grid(True, alpha=0.3)
     # ax.text(0.98, 0.02,
@@ -541,22 +578,33 @@ def plot_option_d(scenario_code, q_tables, output_dir):
     scenario_name = SCENARIO_NAMES.get(scenario_code, scenario_code)
     n_seeds = len(q_tables)
 
-    fig = plt.figure(figsize=(22, 14))
-    gs = fig.add_gridspec(2, 3, hspace=0.38, wspace=0.32)
+    # Compact layout: tighter inter-panel spacing, no figure title. Fonts are
+    # scaled UP so they stay readable once the figure is shrunk into the paper
+    # (the panels are large, so large text reads as proportionate here).
+    FS = 1.45          # global font scale for this figure
+    PANEL_FS = 22      # (a)-(f) corner labels
+    PANEL_X = -0.11    # (a)-(f) label position (default -0.08): nudged left
+    PANEL_Y = 1.08     # (a)-(f) label position (default 1.05): nudged up
+    CBAR_LABEL = ""
+
+    fig = plt.figure(figsize=(22, 13))
+    gs = fig.add_gridspec(2, 3, hspace=0.24, wspace=0.18)
 
     # (a) Replacement Heatmap: Healthy
     ax_a = fig.add_subplot(gs[0, 0])
     heatmap_h, parities, macs = extract_heatmap_parity_mac(q_tables, disease_status=0)
     plot_heatmap(ax_a, heatmap_h, parities, macs,
-                 "Replacement Decision Heatmap\n(Open, Healthy)", cbar_label="Green=Keep, Red=Replace")
-    add_subplot_label(ax_a, 'a')
+                 "Replacement Decision Heatmap\n(Open, no CM)",
+                 cbar_label=CBAR_LABEL, fs_scale=FS)
+    add_subplot_label(ax_a, 'a', fontsize=PANEL_FS, x=PANEL_X, y=PANEL_Y)
 
     # (b) Replacement Heatmap: Mastitis
     ax_b = fig.add_subplot(gs[0, 1])
     heatmap_d, parities, macs = extract_heatmap_parity_mac(q_tables, disease_status=1)
     plot_heatmap(ax_b, heatmap_d, parities, macs,
-                 "Replacement Decision Heatmap\n(Open, Mastitis)", cbar_label="Green=Keep, Red=Replace")
-    add_subplot_label(ax_b, 'b')
+                 "Replacement Decision Heatmap\n(Open, CM)",
+                 cbar_label=CBAR_LABEL, fs_scale=FS)
+    add_subplot_label(ax_b, 'b', fontsize=PANEL_FS, x=PANEL_X, y=PANEL_Y)
 
     # (c) Replacement Boundary Line Plot
     ax_c = fig.add_subplot(gs[0, 2])
@@ -575,8 +623,8 @@ def plot_option_d(scenario_code, q_tables, output_dir):
         return valid_p, vals
 
     styles = [
-        (bound_healthy_open, '#2ca02c', '-o', 'Healthy, Open'),
-        (bound_mastitis_open, '#d62728', '-s', 'Mastitis, Open'),
+        (bound_healthy_open, '#2ca02c', '-o', 'No CM, open'),
+        (bound_mastitis_open, '#d62728', '-s', 'CM, open'),
     ]
     for bounds, color, style, label in styles:
         p_vals, b_vals = get_bv(bounds, parities_plot)
@@ -584,18 +632,19 @@ def plot_option_d(scenario_code, q_tables, output_dir):
             ax_c.plot(p_vals, b_vals, style, color=color, linewidth=2,
                       markersize=6, label=label)
 
-    ax_c.set_xlabel("Parity", fontsize=10)
-    ax_c.set_ylabel("Month After Calving", fontsize=10)
-    ax_c.set_title("Replacement Boundary\n(where Q(keep) < Q(replace))",
-                   fontsize=11, fontweight="bold")
+    ax_c.set_xlabel("Parity", fontsize=10 * FS)
+    ax_c.set_ylabel("Month After Calving", fontsize=10 * FS)
+    ax_c.set_title("Replacement Boundary",
+                   fontsize=11 * FS, fontweight="bold")
     ax_c.set_xticks(parities_plot)
-    ax_c.legend(fontsize=9, loc="best")
+    ax_c.tick_params(labelsize=9 * FS)
+    ax_c.legend(fontsize=9 * FS, loc="best")
     ax_c.grid(True, alpha=0.3)
     # ax_c.text(0.98, 0.98, "Lower = earlier culling",
     #           transform=ax_c.transAxes, fontsize=8,
     #           va='top', ha='right',
     #           bbox=dict(boxstyle="round", facecolor="lightyellow", alpha=0.4))
-    add_subplot_label(ax_c, 'c')
+    add_subplot_label(ax_c, 'c', fontsize=PANEL_FS, x=PANEL_X, y=PANEL_Y)
 
     # (d)(e)(f) Line plots: Parity 1, 3, 5
     for idx, (parity, title, label) in enumerate([
@@ -604,13 +653,9 @@ def plot_option_d(scenario_code, q_tables, output_dir):
         (5, "Parity 5", 'f'),
     ]):
         ax = fig.add_subplot(gs[1, idx])
-        plot_line_chart_combined(q_tables, parity, title, ax, smooth=True)
-        add_subplot_label(ax, label)
-
-    fig.suptitle(f"{scenario_name} \u2014 Optimal Replacement Policy\n"
-                 f"(Mean across {n_seeds} seeds)",
-                 fontsize=15, fontweight="bold", y=1.01)
-    fig.tight_layout()
+        plot_line_chart_combined(q_tables, parity, title, ax, smooth=True,
+                                 fs_scale=FS, ylabel="Cow value ($)")
+        add_subplot_label(ax, label, fontsize=PANEL_FS, x=PANEL_X, y=PANEL_Y)
 
     path = output_dir / f"{scenario_code}_policy_overview.png"
     fig.savefig(path, dpi=300, bbox_inches="tight")
@@ -1152,9 +1197,14 @@ def plot_cross_scenario_culling_boundary(all_scenario_qtables, output_dir):
         jitters = [0.0]
 
     panel_specs = [
-        (0, 'Healthy, Open',  '(a)'),
-        (1, 'Mastitis, Open', '(b)'),
+        (0, 'Open, no CM', '(a)'),
+        (1, 'Open, CM', '(b)'),
     ]
+
+    # Compact scenario labels for the legend
+    SCENARIO_ABBR = {'2025': 'BL', 'OG': 'OG', 'OB': 'OB', 'UG': 'UG', 'UB': 'UB'}
+    # Font sizes (bumped up for readability in the paper)
+    FS_LABEL, FS_TITLE, FS_LEGEND, FS_PANEL, FS_TICK = 17, 19, 15, 22, 15
 
     fig, axes = plt.subplots(1, 2, figsize=(16, 6), sharey=True)
 
@@ -1179,25 +1229,22 @@ def plot_cross_scenario_culling_boundary(all_scenario_qtables, output_dir):
                 ax.plot(p_vals, b_vals,
                         linestyle=linestyle, marker='o',
                         color=color, linewidth=2, markersize=6,
-                        label=sc_label)
+                        label=SCENARIO_ABBR.get(scenario_code, sc_label))
 
-        ax.set_xlabel('Parity', fontsize=12)
-        ax.set_ylabel('Month After Calving (MAC)', fontsize=12)
-        ax.set_title(panel_title, fontsize=13, fontweight='bold')
+        ax.set_xlabel('Parity', fontsize=FS_LABEL)
+        ax.set_ylabel('Month After Calving (MAC)', fontsize=FS_LABEL)
+        ax.set_title(panel_title, fontsize=FS_TITLE, fontweight='bold')
         ax.set_xticks(parities_plot)
         # Y-ticks at integer MAC values; jitter is sub-unit so labels stay clean
         ymin, ymax = ax.get_ylim()
         ax.set_yticks(range(max(1, int(np.floor(ymin))),
                             int(np.ceil(ymax)) + 1))
-        ax.legend(fontsize=10, loc='best', framealpha=0.85)
+        ax.tick_params(labelsize=FS_TICK)
+        ax.legend(fontsize=FS_LEGEND, loc='best', framealpha=0.85)
         ax.grid(True, alpha=0.3)
-        ax.text(-0.08, 1.05, panel_label, transform=ax.transAxes,
-                fontsize=14, fontweight='bold', va='top', ha='left')
+        ax.text(-0.08, 1.10, panel_label, transform=ax.transAxes,
+                fontsize=FS_PANEL, fontweight='bold', va='top', ha='left')
 
-    fig.suptitle(
-        'Replacement Boundary Across Scenarios\n'
-        '(MAC where Q(keep) < Q(replace), open cows; lines offset \u00b10.3 MAC for clarity)',
-        fontsize=13, fontweight='bold', y=1.02)
     fig.tight_layout()
 
     out_path = output_dir / 'cross_scenario_culling_boundary.png'
@@ -1239,7 +1286,7 @@ def main():
             if os.path.exists(f):
                 print(f"Loading {scenario}: {os.path.basename(f)}")
                 qt, _, _ = load_pkl(f)
-                q_tables.append(qt)
+                q_tables.append(project_to_prod_level(qt))
 
         if q_tables:
             plot_scenario(scenario, q_tables, figures_dir, tables_dir)

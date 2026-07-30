@@ -3,7 +3,7 @@ Cross-Scenario Summary Visualization — Option B
 (4-panel, no embedded table; table goes in paper body)
 
 Layout:
-  (a) Training Convergence (MA 1000, Mean +/- 95% CI)
+  (a) Training Convergence (MA 100 + early-episode zoom inset, Mean +/- 95% CI)
   (b) Annualized Cow Stall Value (bar chart)
   (c) Per-Parity Discounted Stall Value
   (d) Steady-State Herd Parity Distribution
@@ -37,6 +37,15 @@ SCENARIO_SHORT = {
     "UB": "Undersupply, Bad",
 }
 
+# Compact labels for legends / tick labels (expanded in the paper caption/table)
+SCENARIO_ABBR = {
+    "2025": "BL",
+    "OG": "OG",
+    "OB": "OB",
+    "UG": "UG",
+    "UB": "UB",
+}
+
 SCENARIO_COLORS = {
     "2025": "#5B8DB8",
     "OG": "#60BD68",
@@ -44,6 +53,25 @@ SCENARIO_COLORS = {
     "UG": "#B276B2",
     "UB": "#F17CB0",
 }
+
+# ---- Font sizes (kept in one place so the whole figure scales together) ----
+FS_TITLE = 17
+FS_LABEL = 16
+FS_TICK = 14
+FS_LEGEND = 13
+FS_PANEL = 21
+FS_VALUE = 14
+# Inset in panel (a) — a touch smaller than the main axes
+FS_INSET_TITLE = 12
+FS_INSET_LABEL = 12
+FS_INSET_TICK = 11
+
+# Moving-average window for panel (a). Kept light so the natural episode-to-episode
+# variability ("ups and downs") of the training curve remains visible.
+MA_WINDOW = 1
+
+# Number of early episodes shown in the panel (a) zoom inset
+INSET_EPISODES = 5000
 
 
 def load_pkl(filename):
@@ -70,7 +98,7 @@ def compute_ci(data, confidence=0.95):
     return mean, mean - ci, mean + ci
 
 
-def add_subplot_label(ax, label, fontsize=16, x=-0.08, y=1.05):
+def add_subplot_label(ax, label, fontsize=FS_PANEL, x=-0.08, y=1.05):
     ax.text(x, y, f"({label})", transform=ax.transAxes,
             fontsize=fontsize, fontweight='bold', va='top', ha='left')
 
@@ -82,6 +110,7 @@ def auto_discover_files(collected_dir):
         for seed in SEEDS:
             for pattern in [
                 os.path.join(collected_dir, f"DQN_{scenario}_seed{seed}.pkl"),
+                os.path.join(collected_dir, f"DQN_prod_{scenario}_seed{seed}.pkl"),
                 os.path.join(collected_dir, f"DQN_{scenario}_{seed}.pkl"),
             ]:
                 if os.path.exists(pattern):
@@ -95,8 +124,14 @@ def auto_discover_files(collected_dir):
 def auto_discover_eval_files(collected_dir):
     scenario_eval_files = {}
     for scenario in SCENARIOS:
-        pattern = os.path.join(collected_dir, f"DQN_{scenario}_seed*_eval.pkl")
-        files = sorted(glob.glob(pattern))
+        files = []
+        for pattern in [
+            os.path.join(collected_dir, f"DQN_{scenario}_seed*_eval.pkl"),
+            os.path.join(collected_dir, f"DQN_prod_{scenario}_seed*_eval.pkl"),
+        ]:
+            files = sorted(glob.glob(pattern))
+            if files:
+                break
         if files:
             scenario_eval_files[scenario] = files
     return scenario_eval_files
@@ -146,20 +181,21 @@ def main():
     # Build the 2x2 figure
     # =====================================================================
     fig = plt.figure(figsize=(20, 16))
-    gs = fig.add_gridspec(2, 2, hspace=0.35, wspace=0.30)
+    gs = fig.add_gridspec(2, 2, hspace=0.32, wspace=0.16)
 
     # ----- (a) Training Convergence -----
     ax_a = fig.add_subplot(gs[0, 0])
+    conv_curves = {}  # scenario -> (episodes, mean, lo, hi) for the inset
     for scenario in scenario_order:
         runs = scenario_data[scenario]
         color = SCENARIO_COLORS[scenario]
-        name = SCENARIO_SHORT[scenario]
+        name = SCENARIO_ABBR[scenario]
 
         ma_list = []
         for q_table, rewards, eps in runs:
-            if len(rewards) >= 1000:
+            if len(rewards) >= MA_WINDOW:
                 ma = uniform_filter1d(np.array(rewards, dtype=float),
-                                      size=1000, mode="nearest")
+                                      size=MA_WINDOW, mode="nearest")
                 ma_list.append(ma)
 
         if ma_list:
@@ -169,15 +205,48 @@ def main():
             episodes = np.arange(min_len)
             ax_a.fill_between(episodes, lo, hi, color=color, alpha=0.25, zorder=1)
             ax_a.plot(episodes, mean, linewidth=2, color=color, label=name, zorder=2)
+            conv_curves[scenario] = (episodes, mean, lo, hi)
 
     ax_a.axhline(y=0, color="black", linestyle="--", linewidth=0.8, alpha=0.5)
-    ax_a.set_xlabel("Training Episode", fontsize=12)
-    ax_a.set_ylabel("Cumulative Reward per Episode ($)", fontsize=12)
-    ax_a.set_title("Training Convergence\n(1,000-episode moving average \u00b1 95% CI across seeds)",
-                   fontsize=13, fontweight="bold")
-    ax_a.legend(fontsize=10, loc="lower right")
+    ax_a.set_xlabel("Training Episode", fontsize=FS_LABEL)
+    ax_a.set_ylabel("Cumulative Reward per Episode ($)", fontsize=FS_LABEL)
+    # Main title on one line; keep the methodology detail as a smaller subtitle so
+    # it doesn't run into the (a) panel label.
+    ax_a.set_title("Training Convergence", fontsize=FS_TITLE, fontweight="bold")
+    # ax_a.text(0.5, 1.02, f"{MA_WINDOW:,}-episode moving average \u00b1 95% CI across seeds",
+            #   transform=ax_a.transAxes, ha="center", va="bottom",
+            #   fontsize=FS_TICK, style="italic")
+    ax_a.tick_params(labelsize=FS_TICK)
+    ax_a.legend(fontsize=FS_LEGEND, loc="lower left", framealpha=0.9)
     ax_a.grid(True, alpha=0.3)
+    # Panel (a) has 5-digit y-tick labels (\u00b180000); nudge the (a) marker up and
+    # left so it clears them.
+    # add_subplot_label(ax_a, 'a', x=-0.11, y=1.11)
     add_subplot_label(ax_a, 'a')
+
+
+    # ----- (a) inset: zoom into the first episodes so the fast early rise
+    #        (compressed to a near-vertical line on the full 500k-episode axis)
+    #        is legible.  Same smoothing / CI as the main axes.
+    if conv_curves:
+        axins = ax_a.inset_axes([0.45, 0.10, 0.50, 0.40])
+        for scenario in scenario_order:
+            if scenario not in conv_curves:
+                continue
+            episodes, mean, lo, hi = conv_curves[scenario]
+            n = min(INSET_EPISODES, len(episodes))
+            color = SCENARIO_COLORS[scenario]
+            axins.fill_between(episodes[:n], lo[:n], hi[:n], color=color, alpha=0.25, zorder=1)
+            axins.plot(episodes[:n], mean[:n], linewidth=1.8, color=color, zorder=2)
+        axins.axhline(y=0, color="black", linestyle="--", linewidth=0.8, alpha=0.5)
+        axins.set_xlim(0, INSET_EPISODES)
+        axins.set_xticks([0, INSET_EPISODES // 2, INSET_EPISODES])
+        axins.set_title(f"Zoom: first {INSET_EPISODES:,} episodes",
+                        fontsize=FS_INSET_TITLE, fontweight="bold")
+        axins.tick_params(labelsize=FS_INSET_TICK)
+        axins.grid(True, alpha=0.3)
+        # Draw the sliver on the main axes that the inset expands.
+        ax_a.indicate_inset_zoom(axins, edgecolor="black", alpha=0.7, linewidth=1.2)
 
     # ----- (b) Annualized Cow Stall Value -----
     ax_b = fig.add_subplot(gs[0, 1])
@@ -194,17 +263,18 @@ def main():
             annual_means.append(np.mean(seed_means))
             annual_ses.append(np.std(seed_means, ddof=1) / np.sqrt(len(seed_means))
                               if len(seed_means) > 1 else 0)
-            annual_labels.append(SCENARIO_SHORT[scenario])
+            annual_labels.append(SCENARIO_ABBR[scenario])
             annual_colors.append(SCENARIO_COLORS[scenario])
 
     x_pos = np.arange(len(annual_labels))
     ax_b.bar(x_pos, annual_means, yerr=annual_ses, color=annual_colors,
              alpha=0.8, capsize=5, width=0.6)
     ax_b.set_xticks(x_pos)
-    ax_b.set_xticklabels(annual_labels, fontsize=10, rotation=15, ha='right')
-    ax_b.set_ylabel("Annual Return ($/stall/year)", fontsize=12)
+    ax_b.set_xticklabels(annual_labels, fontsize=FS_TICK, ha='right')
+    ax_b.set_ylabel("Annual Return ($/stall/year)", fontsize=FS_LABEL)
     ax_b.set_title("Annual Return per Cow Stall",
-                   fontsize=13, fontweight="bold")
+                   fontsize=FS_TITLE, fontweight="bold")
+    ax_b.tick_params(axis="y", labelsize=FS_TICK)
     ax_b.grid(True, alpha=0.3, axis="y")
 
     if annual_means:
@@ -213,7 +283,7 @@ def main():
 
     for i, (m, s) in enumerate(zip(annual_means, annual_ses)):
         ax_b.text(i, m + s + max(annual_means) * 0.02, f"${m:,.0f}",
-                  ha="center", va="bottom", fontsize=11, fontweight="bold")
+                  ha="center", va="bottom", fontsize=FS_VALUE, fontweight="bold")
     add_subplot_label(ax_b, 'b')
 
     # ----- (c) Per-Parity Discounted Value -----
@@ -225,7 +295,7 @@ def main():
         if scenario not in eval_data:
             continue
         color = SCENARIO_COLORS[scenario]
-        name = SCENARIO_SHORT[scenario]
+        name = SCENARIO_ABBR[scenario]
 
         parity_means_across_seeds = {p: [] for p in parities}
         for ed in eval_data[scenario]:
@@ -251,12 +321,14 @@ def main():
                       linewidth=2, color=color, label=name, capsize=3)
 
     ax_c.set_xticks(np.arange(len(parities)))
-    ax_c.set_xticklabels(parity_labels, fontsize=10)
-    ax_c.set_xlabel("Parity", fontsize=12)
-    ax_c.set_ylabel("Expected Stall Value ($)", fontsize=12)
+    ax_c.set_xticklabels(parity_labels, fontsize=FS_TICK)
+    ax_c.set_xlabel("Parity", fontsize=FS_LABEL)
+    ax_c.set_ylabel("Expected Stall Value ($)", fontsize=FS_LABEL)
+    ax_c.set_ylim(bottom=0)
     ax_c.set_title("Expected Stall Value by Cow Parity",
-                   fontsize=13, fontweight="bold")
-    ax_c.legend(fontsize=10, loc="upper right")
+                   fontsize=FS_TITLE, fontweight="bold")
+    ax_c.tick_params(axis="y", labelsize=FS_TICK)
+    ax_c.legend(fontsize=FS_LEGEND, loc="upper right", framealpha=0.9)
     ax_c.grid(True, alpha=0.3)
     add_subplot_label(ax_c, 'c')
 
@@ -270,7 +342,7 @@ def main():
         if scenario not in eval_data:
             continue
         color = SCENARIO_COLORS[scenario]
-        name = SCENARIO_SHORT[scenario]
+        name = SCENARIO_ABBR[scenario]
 
         parity_fracs = {p: [] for p in range(13)}
         for ed in eval_data[scenario]:
@@ -300,12 +372,13 @@ def main():
                  color=color, alpha=0.8, label=name, capsize=2)
 
     ax_d.set_xticks(x)
-    ax_d.set_xticklabels(['Spr'] + [str(p) for p in range(1, 13)], fontsize=10)
-    ax_d.set_xlabel("Parity", fontsize=12)
-    ax_d.set_ylabel("Proportion of Herd (%)", fontsize=12)
+    ax_d.set_xticklabels(['Spr'] + [str(p) for p in range(1, 13)], fontsize=FS_TICK)
+    ax_d.set_xlabel("Parity", fontsize=FS_LABEL)
+    ax_d.set_ylabel("Proportion of Herd (%)", fontsize=FS_LABEL)
     ax_d.set_title("Steady-State Herd Parity Distribution",
-                   fontsize=13, fontweight="bold")
-    ax_d.legend(fontsize=10, loc="upper right")
+                   fontsize=FS_TITLE, fontweight="bold")
+    ax_d.tick_params(axis="y", labelsize=FS_TICK)
+    ax_d.legend(fontsize=FS_LEGEND, loc="upper right", framealpha=0.9)
     ax_d.grid(True, alpha=0.3, axis="y")
     add_subplot_label(ax_d, 'd')
 
