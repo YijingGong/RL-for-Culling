@@ -10,11 +10,11 @@
   "springer_time_fraction": 0.01669356660175322,
   "cm_cost_by_stage": {
     "Early (MAC 1-3)": 497.4757903803814,
-    "Mid (MAC 4-6)": 469.5083815821766,
-    "Late (MAC 7-9)": 323.7691353639377,
-    "Extended (MAC>=10)": 150.50013607853313
+    "Mid (MAC 4-6)": 459.8454158755416,
+    "Late (MAC 7-9)": 348.67563060248943,
+    "Extended (MAC>=10)": 148.79915053872304
   },
-  "avg_preg_value_parity1": 836.5053279695252,
-  "avg_preg_value_parity2": 758.4034469905727,
-  "avg_preg_value_parity3": 658.3837077552612
+  "avg_preg_value_parity1": 857.9282563861492,
+  "avg_preg_value_parity2": 766.3479280098466,
+  "avg_preg_value_parity3": 658.1865579465185
 }

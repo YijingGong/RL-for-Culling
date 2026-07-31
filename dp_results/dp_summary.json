@@ -11,13 +11,13 @@
     "springer_time_fraction": 0.021913136917965138,
     "cm_cost_by_stage": {
       "Early (MAC 1-3)": 399.08828048527903,
-      "Mid (MAC 4-6)": 345.722079138835,
-      "Late (MAC 7-9)": 242.62655123504817,
-      "Extended (MAC>=10)": 131.7905774896734
+      "Mid (MAC 4-6)": 360.2406685112682,
+      "Late (MAC 7-9)": 274.6215145885087,
+      "Extended (MAC>=10)": 125.00881539486556
     },
-    "avg_preg_value_parity1": 416.26848942895685,
-    "avg_preg_value_parity2": 284.23421344474923,
-    "avg_preg_value_parity3": 196.44265944858614
+    "avg_preg_value_parity1": 413.14768954828264,
+    "avg_preg_value_parity2": 269.78991925879035,
+    "avg_preg_value_parity3": 184.05431250399647
   },
   "OG": {
     "annual_return_per_stall": 3824.0735235847496,
@@ -31,13 +31,13 @@
     "springer_time_fraction": 0.016151709569247438,
     "cm_cost_by_stage": {
       "Early (MAC 1-3)": 585.1294805308473,
-      "Mid (MAC 4-6)": 561.6128986056933,
-      "Late (MAC 7-9)": 409.96327908779847,
-      "Extended (MAC>=10)": 210.2756606921715
+      "Mid (MAC 4-6)": 551.0896199783008,
+      "Late (MAC 7-9)": 432.8513594044472,
+      "Extended (MAC>=10)": 219.5146204323561
     },
-    "avg_preg_value_parity1": 473.9358636443261,
-    "avg_preg_value_parity2": 510.59731853894027,
-    "avg_preg_value_parity3": 507.3800115556817
+    "avg_preg_value_parity1": 479.0140324403984,
+    "avg_preg_value_parity2": 505.55006240073203,
+    "avg_preg_value_parity3": 501.84608745762074
   },
   "OB": {
     "annual_return_per_stall": 1060.9546230576761,
@@ -51,13 +51,13 @@
     "springer_time_fraction": 0.015943122073264326,
     "cm_cost_by_stage": {
       "Early (MAC 1-3)": 398.80229368236314,
-      "Mid (MAC 4-6)": 382.6292527563547,
-      "Late (MAC 7-9)": 288.12752020124367,
-      "Extended (MAC>=10)": 156.20837073174323
+      "Mid (MAC 4-6)": 377.5318093991434,
+      "Late (MAC 7-9)": 304.93623356525075,
+      "Extended (MAC>=10)": 164.0035487278365
     },
-    "avg_preg_value_parity1": 352.89539087113195,
-    "avg_preg_value_parity2": 395.0973323003763,
-    "avg_preg_value_parity3": 373.51669908548797
+    "avg_preg_value_parity1": 364.8575806538971,
+    "avg_preg_value_parity2": 394.93854840197116,
+    "avg_preg_value_parity3": 370.30933363410804
   },
   "UG": {
     "annual_return_per_stall": 4580.40868878223,
@@ -71,13 +71,13 @@
     "springer_time_fraction": 0.01669356660175322,
     "cm_cost_by_stage": {
       "Early (MAC 1-3)": 497.4757903803814,
-      "Mid (MAC 4-6)": 469.5083815821766,
-      "Late (MAC 7-9)": 323.7691353639377,
-      "Extended (MAC>=10)": 150.50013607853313
+      "Mid (MAC 4-6)": 459.8454158755416,
+      "Late (MAC 7-9)": 348.67563060248943,
+      "Extended (MAC>=10)": 148.79915053872304
     },
-    "avg_preg_value_parity1": 836.5053279695252,
-    "avg_preg_value_parity2": 758.4034469905727,
-    "avg_preg_value_parity3": 658.3837077552612
+    "avg_preg_value_parity1": 857.9282563861492,
+    "avg_preg_value_parity2": 766.3479280098466,
+    "avg_preg_value_parity3": 658.1865579465185
   },
   "UB": {
     "annual_return_per_stall": 1828.6137285130376,
@@ -91,12 +91,12 @@
     "springer_time_fraction": 0.017608550001655107,
     "cm_cost_by_stage": {
       "Early (MAC 1-3)": 306.7189738294729,
-      "Mid (MAC 4-6)": 291.1068859369396,
-      "Late (MAC 7-9)": 205.47583546062026,
-      "Extended (MAC>=10)": 94.19957211700846
+      "Mid (MAC 4-6)": 286.72486445434447,
+      "Late (MAC 7-9)": 220.67919553698547,
+      "Extended (MAC>=10)": 91.3428610280217
     },
-    "avg_preg_value_parity1": 764.9394663859752,
-    "avg_preg_value_parity2": 652.6103220018762,
-    "avg_preg_value_parity3": 528.9831626916505
+    "avg_preg_value_parity1": 789.7088783510462,
+    "avg_preg_value_parity2": 664.6721280824283,
+    "avg_preg_value_parity3": 530.5614272503276
   }
 }

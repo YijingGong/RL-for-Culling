@@ -234,30 +234,41 @@ def cow_value(Q, s):
 
 
 def pregnancy_values(Q):
-    """Value of a new pregnancy at conception MAC m (healthy), computed as the
-    difference in cow value (Q_keep - Q_replace; Eqn 4) between a pregnant and an
-    open cow in the same month, consistent with De Vries (2006). No positive-RPO
-    screen is applied, so pregnancy value and CM cost share one definition."""
+    """Value of a new pregnancy at conception MAC m, computed as the difference in
+    cow value (Q_keep - Q_replace; Eqn 4) between a pregnant and an open cow in the
+    same month. Averaged over CM status (healthy and mastitic) with equal weight, so
+    the pair differs only in pregnancy status (MIP 0 vs 1). Matches the plain average
+    over disease used by compute_pregnancy_value_table() on the DQN side."""
     rows = []
     for p in range(1, 13):
         for m in range(3, 11):
-            preg = (p, m + 1, 1, 0); open_ = (p, m + 1, 0, 0)
-            if preg in Q and open_ in Q:
+            diffs = []
+            for dis in (0, 1):   # average over CM status
+                preg = (p, m + 1, 1, dis); open_ = (p, m + 1, 0, dis)
+                if preg in Q and open_ in Q:
+                    diffs.append(cow_value(Q, preg) - cow_value(Q, open_))
+            if diffs:
                 rows.append({'parity': p, 'conception_mac': m,
-                             'value_new_pregnancy': cow_value(Q, preg) - cow_value(Q, open_)})
+                             'value_new_pregnancy': float(np.mean(diffs))})
     return rows
 
 
 def cm_costs(Q):
-    """Cost of CM for open cows, computed as the difference in cow value
-    (Q_keep - Q_replace; Eqn 4) between a healthy and a CM cow in the same month
-    (Bar et al., 2008; Cha et al., 2011)."""
+    """Cost of CM, computed as the difference in cow value (Q_keep - Q_replace;
+    Eqn 4) between a healthy and a CM cow in the same month (Bar et al., 2008;
+    Cha et al., 2011). Averaged over pregnancy status (MIP 0..9, i.e. open and
+    pregnant) with equal weight, so the pair differs only in CM status. Matches the
+    plain average over MIP used by compute_mastitis_cost_table() on the DQN side."""
     rows = []
     for p in range(1, 13):
         for mac in range(1, 21):
-            h = (p, mac, 0, 0); s = (p, mac, 0, 1)
-            if h in Q and s in Q:
-                rows.append({'parity': p, 'mac': mac, 'cm_cost': cow_value(Q, h) - cow_value(Q, s)})
+            diffs = []
+            for mip in range(0, 10):   # average over pregnancy status
+                h = (p, mac, mip, 0); s = (p, mac, mip, 1)
+                if h in Q and s in Q:
+                    diffs.append(cow_value(Q, h) - cow_value(Q, s))
+            if diffs:
+                rows.append({'parity': p, 'mac': mac, 'cm_cost': float(np.mean(diffs))})
     return rows
 
 
