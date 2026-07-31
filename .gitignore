@@ -17,6 +17,7 @@ outputs/
 # Local post-processing pipeline artifacts
 collected/
 logs/
+DQN_pregVal_CMCost_literature/
 
 # CHTC bundles built by prepare_project.sh / submission
 project.tar.gz
