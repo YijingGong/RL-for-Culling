@@ -59,15 +59,6 @@ mac_range = range(21)
 mip_range = range(10)
 disease_range = range(2)
 
-# Production Q-tables carry a 5th state dimension: the persistent per-cow
-# production level (parity, mac, mip, disease, prod_level). All extraction code
-# below works on the 4-tuple (parity, mac, mip, disease), so we fix the cow at the
-# average production level and collapse the tables to 4-tuples at load time.
-# VIZ_PROD_LEVEL = 1.0 is the average producer; change it to visualize the policy
-# for a higher/lower producer.
-PROD_LEVELS = [0.7, 0.85, 1.0, 1.15, 1.3]
-VIZ_PROD_LEVEL = 1.0
-
 # Conception MACs: cow conceives at MAC-1, first observed pregnant (MIP=1) at this MAC
 TRACK_START_MACS = (4, 7, 10)
 MAX_OPEN_MAC = 19
@@ -85,26 +76,6 @@ def load_pkl(filename):
     return q_table, rewards, epsilon
 
 
-def project_to_prod_level(q_table, prod_level=VIZ_PROD_LEVEL):
-    """Collapse 5-tuple (parity, mac, mip, disease, prod_level) states to the
-    4-tuple keys the extraction code expects, keeping only the given production
-    level.
-
-    4-tuple tables (older data format, no production level) are returned unchanged.
-    """
-    if not q_table:
-        return q_table
-    sample_key = next(iter(q_table))
-    if len(sample_key) == 5:
-        projected = {k[:4]: v for k, v in q_table.items() if k[4] == prod_level}
-        if not projected:
-            raise ValueError(
-                f"No states found at production level={prod_level}. "
-                f"Available levels: {sorted({k[4] for k in q_table})}")
-        return projected
-    return q_table
-
-
 def add_subplot_label(ax, label, fontsize=16, x=-0.08, y=1.05):
     ax.text(x, y, f"({label})", transform=ax.transAxes,
             fontsize=fontsize, fontweight='bold', va='top', ha='left')
@@ -118,7 +89,6 @@ def auto_discover_files(collected_dir, scenario=None):
         for seed in SEEDS:
             for pattern in [
                 os.path.join(collected_dir, f"DQN_{sc}_seed{seed}.pkl"),
-                os.path.join(collected_dir, f"DQN_prod_{sc}_seed{seed}.pkl"),
                 os.path.join(collected_dir, f"DQN_{sc}_{seed}.pkl"),
             ]:
                 if os.path.exists(pattern):
@@ -1286,7 +1256,7 @@ def main():
             if os.path.exists(f):
                 print(f"Loading {scenario}: {os.path.basename(f)}")
                 qt, _, _ = load_pkl(f)
-                q_tables.append(project_to_prod_level(qt))
+                q_tables.append(qt)
 
         if q_tables:
             plot_scenario(scenario, q_tables, figures_dir, tables_dir)

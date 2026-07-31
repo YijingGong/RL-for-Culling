@@ -110,7 +110,6 @@ def auto_discover_files(collected_dir):
         for seed in SEEDS:
             for pattern in [
                 os.path.join(collected_dir, f"DQN_{scenario}_seed{seed}.pkl"),
-                os.path.join(collected_dir, f"DQN_prod_{scenario}_seed{seed}.pkl"),
                 os.path.join(collected_dir, f"DQN_{scenario}_{seed}.pkl"),
             ]:
                 if os.path.exists(pattern):
@@ -124,14 +123,8 @@ def auto_discover_files(collected_dir):
 def auto_discover_eval_files(collected_dir):
     scenario_eval_files = {}
     for scenario in SCENARIOS:
-        files = []
-        for pattern in [
-            os.path.join(collected_dir, f"DQN_{scenario}_seed*_eval.pkl"),
-            os.path.join(collected_dir, f"DQN_prod_{scenario}_seed*_eval.pkl"),
-        ]:
-            files = sorted(glob.glob(pattern))
-            if files:
-                break
+        pattern = os.path.join(collected_dir, f"DQN_{scenario}_seed*_eval.pkl")
+        files = sorted(glob.glob(pattern))
         if files:
             scenario_eval_files[scenario] = files
     return scenario_eval_files
