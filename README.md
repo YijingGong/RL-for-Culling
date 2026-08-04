@@ -1,53 +1,68 @@
-# RL-for-Culling
+# RL-for-Culling — production-level (5-state) model
 
 Code for **"Optimizing Dairy Cow Replacement Decisions Using Deep Reinforcement Learning in an Evolving Stochastic Environment"** (Gong, da Silva, Cabrera; University of Wisconsin–Madison, Department of Animal Science).
 
-A Deep Q-Network (DQN) agent is trained to make monthly keep-vs-replace decisions for individual dairy cows, with the goal of maximizing the expected discounted sum of net returns over a 15-year horizon. The agent is trained from scratch under five economic scenarios and evaluated against the dairy replacement literature.
+A Deep Q-Network (DQN) agent makes monthly keep-vs-replace decisions for individual dairy cows, maximizing the expected discounted sum of net returns over a 15-year horizon, trained under five economic scenarios.
 
-## Project layout
-
-```
-RL-for-Culling/
-├── cow_environment2.py         # Simulated dairy-cow MDP environment (state, transitions, reward)
-├── animal_constants_2025.py    # Economic + biological parameters: 2025 baseline (BL)
-├── animal_constants_OG.py      # Oversupply heifer market, good milk market
-├── animal_constants_OB.py      # Oversupply heifer market, bad milk market
-├── animal_constants_UG.py      # Undersupply heifer market, good milk market
-├── animal_constants_UB.py      # Undersupply heifer market, bad milk market
-├── utility.py                  # State-validity helpers (possible_state, possible_state2)
-│
-├── dqn_learning.py             # DQN training loop (entry point on CHTC)
-├── evaluate_dqn.py             # Single-model Monte Carlo policy evaluation
-│
-├── run_dqn.sh                  # CHTC executable: unpack, train one (scenario, seed)
-├── dqn_jobs.sub                # HTCondor submit file: 25 jobs (5 scenarios × 5 seeds)
-├── arg_matrix.csv              # (scenario, seed) pairs consumed by dqn_jobs.sub
-│
-├── local_evaluate.py           # Batch Monte Carlo evaluation of all 25 trained Q-tables
-├── aggregate_results.py        # Aggregate _eval files into long-format CSV + paper tables
-├── visualize_summary.py        # 4-panel cross-scenario summary figure
-├── visualize_scenario.py       # Per-scenario figures (policy maps, parity dist, etc.)
-├── run_local_pipeline.sh       # Driver: extract → evaluate → aggregate → plot
-│
-└── outputs/                    # Local training/eval artifacts (gitignored)
-```
+> **Branch note.** This `production-state-variable` branch extends the manuscript model (branch `main`) with a **fifth state variable: a persistent per-cow production level**. Because that variable is *continuous*, the DQN takes it as a network input and generalizes over it, whereas an exact tabular DP would have to discretize it — the intended demonstration of the curse-of-dimensionality advantage of DRL over DP. Everything else about the MDP, reward, and DQN is unchanged from `main`.
 
 ## MDP formulation
 
 | Component | Definition |
 |---|---|
-| **State** | `(parity, MAC, MIP, CM)` where parity ∈ {0…12}, month after calving (MAC) ∈ {0…20}, month in pregnancy (MIP) ∈ {0…9}, clinical mastitis (CM) ∈ {0, 1} |
+| **State** | `(parity, MAC, MIP, CM, prod_level)` — parity ∈ {0…12}, month after calving (MAC) ∈ {0…20}, month in pregnancy (MIP) ∈ {0…9}, clinical mastitis (CM) ∈ {0, 1}, and **`prod_level`** = continuous per-cow milk-yield multiplier ∈ [0.67, 1.33] |
 | **Action** | `keep` or `replace` |
-| **Reward** | Monthly net return: milk + calf − feed − breeding − mastitis treatment, with replacement reward = slaughter − heifer cost |
+| **Reward** | Monthly net return: milk + calf − feed − breeding − mastitis treatment; replacement reward = slaughter − heifer cost |
 | **Transitions** | Stochastic: conception, mastitis incidence/recovery, on-farm mortality (parity- and CM-dependent) |
 | **Forced replacement** | (1) on-farm mortality, (2) parity > 12 at calving, (3) MAC > 20 while open |
 | **Horizon / discount** | 180 months (15 yr) per episode, γ = 0.95 |
 
-The agent is trained tabula rasa — it does not observe the underlying transition probabilities, only `(s, a, r, s')` tuples sampled from the environment. Exploration is ε-greedy with ε decayed from 1.0 to 0.01.
+The agent is trained tabula rasa — it observes only `(s, a, r, s')` tuples, not the transition probabilities. Exploration is ε-greedy with ε decayed 1.0 → 0.01.
+
+## The production level (5th state variable)
+
+- `prod_level` is a **persistent per-cow multiplier** on the whole Wood's lactation curve.
+- Drawn once when a cow enters the herd from a truncated **Normal(mean = 1.0, SD = 0.11)**, held **constant for her whole life**, and **resampled for each replacement heifer**.
+- SD = 0.11 is the between-cow (animal) variance component of 305-d milk yield in US Holsteins (Li et al., 2022) — the persistent within-herd spread (repeatability ≈ 0.47). No within-lactation noise, no genetic gain in this version.
+- `prod_level` scales monthly milk, and therefore both **milk income** and **DMI/feed cost**. Slaughter value, conception, and mortality are unaffected (v1 simplification).
+
+**Network vs. Q-table.** Because `prod_level` is continuous, the trained **network weights (`<name>_model.pth`) are the source of truth** and are used for all policy evaluation. The pickled `<name>.pkl` "Q-table" is only a *gridded convenience artifact* — the network evaluated at five discrete production levels (0.7, 0.85, 1.0, 1.15, 1.3) for tabular analysis. Do not look policies up in the gridded `.pkl` for a continuous state.
+
+## Repository layout
+
+```
+RL-for-Culling/  (branch: production-state-variable)
+├── cow_environment2.py        # Dairy-cow MDP environment (5-tuple state, transitions, reward, prod_level)
+├── animal_constants_2025.py   # Economic + biological params: 2025 baseline (BL)  [+ PRODUCTION_MULT_*]
+├── animal_constants_OG.py     # Oversupply heifer market, good milk market
+├── animal_constants_OB.py     # Oversupply heifer market, bad  milk market
+├── animal_constants_UG.py     # Undersupply heifer market, good milk market
+├── animal_constants_UB.py     # Undersupply heifer market, bad  milk market
+├── utility.py                 # State-validity helpers (validates first 4 fields; accepts 5-tuples)
+│
+├── dqn_learning.py            # DQN training loop (state_dim = 5; network is the policy)
+├── net_utils.py               # Backend-agnostic loader for the trained network (QFunction) — source of truth
+├── evaluate_dqn.py            # Single-model Monte Carlo evaluation (network-based, continuous prod_level)
+├── local_evaluate.py          # Batch Monte Carlo evaluation of all trained models
+├── aggregate_results.py       # Aggregate _eval files → long-format CSV + paper tables
+│
+├── visualize_summary.py       # Cross-scenario summary figure
+├── visualize_scenario.py      # Per-scenario policy figures (heatmaps, boundary, line plots)
+├── visualize_production.py    # Production-level figures (queries the network; continuous prod_level)
+├── visualize_single.py        # Quick single-model visualization for the 5-state DQN
+│
+├── run_dqn_prod.sh            # CHTC executable: unpack + train one (scenario, seed)
+├── dqn_jobs_prod.sub          # HTCondor submit file (5 scenarios × 5 seeds)
+├── arg_matrix.csv             # (scenario, seed) pairs consumed by the submit file
+├── run_local_pipeline.sh      # Local driver: extract → evaluate → aggregate → plot
+├── extract_runtimes.sh        # Collect per-job runtimes from result logs
+│
+└── prod_outputs/, collected*/, outputs*/   # Results & intermediate artifacts (gitignored, regenerated)
+```
 
 ## Scenarios
 
-Five economic scenarios are evaluated. The 2025 baseline (BL) uses 12-month average USDA market prices (Nov 2024 – Oct 2025). The four hypothetical scenarios cross heifer supply (over vs under) with milk market quality (good vs bad):
+The 2025 baseline (BL) uses 12-month average USDA prices (Nov 2024 – Oct 2025); the four hypothetical scenarios cross heifer supply (over/under) with milk market quality (good/bad):
 
 | Code | Heifer supply | Milk market |
 |---|---|---|
@@ -61,100 +76,53 @@ Five random seeds per scenario (42, 123, 456, 789, 1024) ⇒ 25 independent trai
 
 ## How to run
 
-### 1. Train on CHTC (UW–Madison Center for High Throughput Computing)
-
-The training is parallelized as 25 batch jobs. Each job runs `run_dqn.sh` with one `(scenario, seed)` pair from `arg_matrix.csv` and trains for 500,000 episodes.
-
-Bundle the project once:
+### Train one scenario/seed (locally, for debugging)
 
 ```bash
-tar -czf project.tar.gz cow_environment2.py utility.py dqn_learning.py evaluate_dqn.py animal_constants_*.py
+python dqn_learning.py --filename outputs/DQN_prod_2025_seed42.pkl \
+    --episodes 500000 --scenario 2025 --seed 42
 ```
-
-You also need a `packages.tar.gz` containing the Python deps used on the execute node (numpy, scipy, torch). Then on the CHTC submit node:
-
-```bash
-condor_submit dqn_jobs.sub
-```
-
-Each job emits `DQN_<SCENARIO>_seed<SEED>_results.tar.gz` containing the trained Q-table, model weights, and run log.
-
-### 2. Local post-processing pipeline
-
-After downloading all 25 result tarballs from CHTC into a single directory, run:
-
-```bash
-bash run_local_pipeline.sh /path/to/tarballs/
-```
-
-This script (idempotent — safe to re-run):
-
-1. Extracts tarballs into `collected/`
-2. Verifies all 25 Q-tables are present
-3. Runs Monte Carlo policy evaluation (`local_evaluate.py`) — 1,000 overall episodes + 500 per starting parity per Q-table
-4. Aggregates results across seeds (`aggregate_results.py`) → `outputs/aggregated_results.csv` + paper-ready tables in `outputs/tables/`
-5. Builds a cross-scenario summary figure (`visualize_summary.py`)
-6. Builds per-scenario figures (`visualize_scenario.py`)
-
-Useful flags:
-
-```bash
-bash run_local_pipeline.sh .                # cached extraction + cached eval
-bash run_local_pipeline.sh . --force        # re-evaluate all Q-tables
-bash run_local_pipeline.sh . --re-extract   # re-extract tarballs from scratch
-```
-
-### 3. Run a single training locally (for debugging)
-
-```bash
-python3 dqn_learning.py \
-    --filename outputs/DQN_2025_seed42.pkl \
-    --episodes 500000 \
-    --scenario 2025 \
-    --seed 42 \
-    --restart
-```
-
-Argument summary:
 
 | Flag | Description |
 |---|---|
 | `--scenario` | One of `2025`, `OG`, `OB`, `UG`, `UB` |
-| `--seed` | Random seed for numpy / torch / Python |
-| `--episodes` | Training episodes (default 1,000,000; CHTC runs use 500,000) |
-| `--filename` | Output `.pkl` (also drives the `_model.pth` and `_run.log` paths) |
-| `--restart` | Ignore any existing checkpoint and start fresh |
+| `--seed` | Random seed (numpy / torch / Python) |
+| `--episodes` | Training episodes (CHTC runs use 500,000) |
+| `--filename` | Output `.pkl` (also drives `_model.pth` and `_run.log`) |
 
-## Outputs of evaluation
+### Train on CHTC (UW–Madison Center for High Throughput Computing)
 
-For each trained Q-table the pipeline produces:
+25 batch jobs, one `(scenario, seed)` pair each from `arg_matrix.csv`:
 
-- `*_eval.csv` — overall metrics (annualized stall value, culling rates, parity distribution, mastitis cost by lactation stage)
-- `*_eval.pkl` — full evaluation artifacts (per-parity discounted values, steady-state distributions, etc.)
+```bash
+condor_submit dqn_jobs_prod.sub
+```
 
-`aggregate_results.py` then collapses the five seeds per scenario into mean ± 95% CI for every metric, and writes the per-paper tables:
+Each job emits `DQN_prod_<SCENARIO>_seed<SEED>_results.tar.gz` (network weights, gridded Q-table, run log).
 
-- `table_cross_scenario_summary.csv`
-- `table_culling_rates.csv` (voluntary / death / forced / total)
-- `table_parity_distribution.csv`
-- `table_replacement_distribution.csv`
-- `table_pregnancy_value_<SC>.csv` — economic value of pregnancy per parity
-- `table_mastitis_cost_<SC>.csv` — cost of CM by lactation stage
+### Local post-processing
+
+After downloading the result tarballs into one directory:
+
+```bash
+bash run_local_pipeline.sh /path/to/tarballs/      # extract → evaluate → aggregate → plot
+bash run_local_pipeline.sh . --force               # re-evaluate all models
+```
+
+Evaluation uses the trained **network** (continuous `prod_level`), aggregates the five seeds per scenario into mean ± 95% CI, and writes paper tables and figures into `prod_outputs/` (gitignored).
 
 ## Dependencies
 
 - Python 3.9+
-- `numpy`, `scipy`, `matplotlib`, `pickle` (stdlib)
-- `torch` (PyTorch) — used by `dqn_learning.py`
+- `numpy`, `scipy`, `matplotlib`
+- `torch` (PyTorch) — training, and network-based evaluation/visualization (`net_utils.py` also has a NumPy-only fallback for the forward pass)
 - HTCondor (only for CHTC training)
 
 ## Reproducibility
 
-All randomness (Python, numpy, torch CPU/CUDA) is seeded in `dqn_learning.py` via `set_all_seeds(seed)`. PyTorch is forced into deterministic mode (`cudnn.deterministic=True`, `cudnn.benchmark=False`). With the same `(scenario, seed)` pair, training is reproducible.
+All randomness (Python, numpy, torch CPU/CUDA) is seeded in `dqn_learning.py`; PyTorch is forced deterministic. Given the same `(scenario, seed)`, training is reproducible.
 
 ## Citation
-
-If you use this code, please cite:
 
 > Gong, Y., da Silva, L. H., & Cabrera, V. E. *Optimizing Dairy Cow Replacement Decisions Using Deep Reinforcement Learning in an Evolving Stochastic Environment.*
 
