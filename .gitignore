@@ -19,6 +19,12 @@ collected/
 logs/
 DQN_pregVal_CMCost_literature/
 
+# 5-state / transfer-learning leftovers (not part of the 4-state main branch)
+prod_outputs/
+outputs_transfer/
+visualize_transfer_noMA.py
+*_preview.png
+
 # CHTC bundles built by prepare_project.sh / submission
 project.tar.gz
 packages.tar.gz
@@ -29,3 +35,4 @@ packages.tar.gz
 *.pth
 *_eval.csv
 *_run.log
+runtimes.csv
