@@ -19,6 +19,17 @@ collected/
 logs/
 DQN_pregVal_CMCost_literature/
 
+# DP-benchmark results (reproducible from dp_solver.py; not tracked)
+dp_results/
+DQN vs DP preg CM value/
+dp_pregVal_CMCost_literature/*.csv
+
+# 5-state / transfer-learning leftovers (not part of this branch)
+prod_outputs/
+outputs_transfer/
+visualize_transfer_noMA.py
+*_preview.png
+
 # CHTC bundles built by prepare_project.sh / submission
 project.tar.gz
 packages.tar.gz
@@ -29,3 +40,4 @@ packages.tar.gz
 *.pth
 *_eval.csv
 *_run.log
+runtimes.csv

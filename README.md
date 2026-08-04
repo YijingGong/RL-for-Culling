@@ -4,6 +4,8 @@ Code for **"Optimizing Dairy Cow Replacement Decisions Using Deep Reinforcement 
 
 A Deep Q-Network (DQN) agent is trained to make monthly keep-vs-replace decisions for individual dairy cows, with the goal of maximizing the expected discounted sum of net returns over a 15-year horizon. The agent is trained from scratch under five economic scenarios and evaluated against the dairy replacement literature.
 
+> **This branch (`dp-benchmark`)** adds an *exact* dynamic-programming (DP) solution of the same MDP, used as ground truth for a direct DP-vs-DRL comparison. See [Dynamic-programming (DP) benchmark](#dynamic-programming-dp-benchmark) below.
+
 ## Project layout
 
 ```
@@ -29,6 +31,14 @@ RL-for-Culling/
 ├── visualize_scenario.py       # Per-scenario figures (policy maps, parity dist, etc.)
 ├── run_local_pipeline.sh       # Driver: extract → evaluate → aggregate → plot
 │
+├── dp_solver.py                # Exact DP (value iteration) — ground-truth benchmark
+├── build_comparison.py         # DP-vs-DRL summary table (dp_results/dp_vs_dqn_summary.md)
+├── compare_dp_dqn.py           # State-by-state DP–DQN agreement, aggregated over seeds
+├── dp_pregVal_CMCost_literature/
+│   └── compute_dp_literature.py  # Literature-exact preg value / CM cost from DP Q-tables
+│
+├── dp_results/                 # DP solutions + per-cell tables (gitignored)
+├── DQN vs DP preg CM value/    # DP-vs-DQN pregnancy / CM comparison CSVs (gitignored)
 └── outputs/                    # Local training/eval artifacts (gitignored)
 ```
 
@@ -140,6 +150,107 @@ For each trained Q-table the pipeline produces:
 - `table_replacement_distribution.csv`
 - `table_pregnancy_value_<SC>.csv` — economic value of pregnancy per parity
 - `table_mastitis_cost_<SC>.csv` — cost of CM by lactation stage
+
+## Dynamic-programming (DP) benchmark
+
+An **exact** dynamic-programming solution of the same dairy-cow replacement MDP that the DQN learns, used as ground truth for a direct DP-vs-DRL comparison.
+
+### What it does
+
+`dp_solver.py` solves the infinite-horizon discounted MDP (γ = 0.95) by value iteration. It is consistent with the DQN by construction:
+
+- imports the **same parameters** (`animal_constants_*.py`) and the **same reward functions** (`CowEnv.calculate_milk_income`, `calculate_feed_cost`, `calculate_slaughter_income`);
+- reproduces the **exact transition logic of `CowEnv.step()`** analytically (every stochastic branch and forced-replacement rule enumerated with its probability), giving the exact optimal value function `V*`, action-value function `Q*`, and greedy policy;
+- saves `Q*` in the **same dict format** as the DQN `q_table`, so the two are directly comparable.
+
+**State space:** 2,209 valid states (`possible_state2`, DNB window 3–10). Value iteration converges in ~420 sweeps (final Bellman residual < 1e-7) in a few seconds per scenario.
+
+### Definition of derived quantities
+
+All economic quantities are computed from the **cow value = retention payoff = Q(s, keep) − Q(s, replace)** (manuscript **Eqn 4**), so the DP and the DRL use one identical definition:
+
+| Quantity | Definition | Reference |
+|---|---|---|
+| **Cow value / retention payoff** | Q(s, keep) − Q(s, replace) | Van Arendonk (1985); De Vries (2006); Cabrera (2012) |
+| **Value of a new pregnancy** | cow value(pregnant) − cow value(open), same month | De Vries (2006) |
+| **Cost of clinical mastitis** | cow value(healthy) − cow value(CM), same month | Bar et al. (2008); Cha et al. (2011) |
+
+`compute_dp_literature.py` additionally reproduces the *literature-exact* screens: pregnancy value (De Vries 2006) and CM cost (Cha et al. 2014) reported only where both compared states have positive retention payoff.
+
+### How to reproduce
+
+```bash
+python dp_solver.py --scenario all --outdir dp_results   # exact DP, all 5 scenarios
+python build_comparison.py                               # writes dp_results/dp_vs_dqn_summary.md
+python compare_dp_dqn.py --scenario 2025 --dp dp_results/dp_2025_qtable.pkl   # state-by-state, 5 seeds
+python dp_pregVal_CMCost_literature/compute_dp_literature.py                  # literature-exact tables
+```
+
+Data sources produced (all gitignored): `dp_results/dp_summary.json` (all DP values), `dp_results/dp_vs_dqn_summary.md` (side-by-side table), `dp_results/dp_<scn>_pregnancy.csv` and `dp_<scn>_cm_cost.csv` (per-cell).
+
+### Results (exact DP)
+
+**Economic performance and herd structure**
+
+| Scenario | Annual return / stall | Annual culling rate | Mean parity | Productive life |
+|---|---|---|---|---|
+| BL (2025) | $3,101 | 26.3% | 2.69 | 3.80 yr |
+| OG | $3,824 | 19.4% | 3.40 | 5.16 yr |
+| OB | $1,061 | 19.1% | 3.39 | 5.23 yr |
+| UG | $4,580 | 20.0% | 3.31 | 4.99 yr |
+| UB | $1,829 | 21.1% | 3.15 | 4.73 yr |
+
+**Value of a new pregnancy** (healthy cows, average over conception MAC 3–10)
+
+| Scenario | Parity 1 | Parity 2 | Parity 3 |
+|---|---|---|---|
+| BL (2025) | $416 | $284 | $196 |
+| OG | $474 | $511 | $507 |
+| OB | $353 | $395 | $374 |
+| UG | $837 | $758 | $658 |
+| UB | $765 | $653 | $529 |
+
+**Cost of clinical mastitis** (open cows, by lactation stage)
+
+| Scenario | Early (MAC 1–3) | Mid (MAC 4–6) | Late (MAC 7–9) | Extended (MAC ≥10) |
+|---|---|---|---|---|
+| BL (2025) | $399 | $346 | $243 | $132 |
+| OG | $585 | $562 | $410 | $210 |
+| OB | $399 | $383 | $288 | $156 |
+| UG | $497 | $470 | $324 | $151 |
+| UB | $307 | $291 | $205 | $94 |
+
+### Validation: exact DP vs. DRL
+
+**Baseline (2025) — DP vs. DRL, one identical definition**
+
+| Quantity | DP (exact) | DRL (manuscript) | Difference |
+|---|---|---|---|
+| Annual return / stall | $3,101 | $3,082 | 0.6% |
+| Annual culling rate | 26.3% | 28.5% | 2.2 pp* |
+| Mean parity | 2.69 | 2.7 | ~0 |
+| Productive life | 3.80 yr | 3.5 yr | 0.3 yr |
+| Pregnancy value, parity 1 | $416 | $418 | 0.5% |
+| Pregnancy value, parity 2 | $284 | $313 | ~10% |
+| Pregnancy value, parity 3 | $196 | $231 | ~18% |
+| CM cost, early (MAC 1–3) | $399 | $387 | 3% |
+| CM cost, mid (MAC 4–6) | $346 | $339 | 2% |
+| CM cost, late (MAC 7–9) | $243 | $293 | ~20% |
+| CM cost, extended (≥10) | $132 | $147 | 11% |
+
+\* Annual culling rate is defined **identically** on both sides (voluntary + mortality + involuntary exits per cow-year); the DP value is computed exactly from the policy's stationary distribution, the DRL value by Monte-Carlo simulation. The ~2 pp gap is a genuine, small policy-approximation difference (the DRL policy culls slightly more than the exact optimum), not a bookkeeping artifact.
+
+**State-by-state DP–DRL agreement** (mean ± SD over 5 seeds per scenario). Policy agreement = fraction of states where DQN and DP choose the same keep/replace action; cow-value correlation / MAE compare Q_keep − Q_replace across all 2,209 common states.
+
+| Scenario | Policy agreement | Cow-value corr. | Cow-value MAE |
+|---|---|---|---|
+| BL (2025) | 93.5% ± 2.0 | 0.874 ± 0.018 | $152 ± 31 |
+| OB | 94.7% ± 0.8 | 0.977 ± 0.005 | $52 ± 10 |
+| OG | 94.8% ± 1.0 | 0.973 ± 0.004 | $92 ± 18 |
+| UB | 93.3% ± 2.1 | 0.950 ± 0.018 | $129 ± 35 |
+| UG | 94.5% ± 1.5 | 0.950 ± 0.014 | $165 ± 45 |
+
+Across all scenarios and every seed the DQN agrees with the exact optimal action on **~93–95%** of states, with cow-value correlation **0.87–0.98**. The larger residuals in late-lactation and high-parity cells reflect genuine DRL approximation error in rarely-visited state–action pairs, not a definitional mismatch.
 
 ## Dependencies
 
