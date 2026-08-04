@@ -15,3 +15,5 @@ prod_collected/
 DQN_pregVal_CMCost_literature/
 runtimes.csv
 *_preview.png
+# superseded no-moving-average variant (leftover)
+visualize_transfer_noMA.py

@@ -198,7 +198,7 @@ def critical_mac(qf, parity, prod, macs, mip=0, disease=0):
 def fig_hurdle_map(qf, tag, outdir, macs=range(1, 16)):
     macs = list(macs)
     fig, axes = plt.subplots(1, 2, figsize=(13, 5.5), sharey=True)
-    for ax, disease, hlabel in zip(axes, (0, 1), ("healthy", "with mastitis")):
+    for ax, disease, hlabel in zip(axes, (0, 1), ("No CM", "CM")):
         Z = np.full((len(PARITIES), len(macs)), np.nan)
         for i, p in enumerate(PARITIES):
             for j, mac in enumerate(macs):
@@ -209,13 +209,13 @@ def fig_hurdle_map(qf, tag, outdir, macs=range(1, 16)):
                        norm=TwoSlopeNorm(vcenter=PROD_MEAN, vmin=PROD_MIN, vmax=PROD_MAX),
                        extent=[macs[0] - .5, macs[-1] + .5, PARITIES[0] - .5, PARITIES[-1] + .5])
         cs = ax.contour(macs, PARITIES, np.where(cull_all, np.nan, Z),
-                        levels=[0.8, 0.9, 1.0, 1.1, 1.2], colors="k", linewidths=0.8)
+                        levels=[0.8, 0.9, 1.0, 1.1, 1.2], colors="k", linewidths=1.5)
         ax.clabel(cs, fmt="%.1f", fontsize=7)
         ax.set_xlabel("Month after calving (MAC)")
         ax.set_title(f"{hlabel}")
     axes[0].set_ylabel("Parity")
     fig.colorbar(im, ax=axes,
-                 label="Critical production level\n(min production to be KEPT; grey = cull at any level)",
+                 label="Critical production level\n(minimum production to be kept; grey = cull at any level)",
                  fraction=0.046, pad=0.02)
     fig.suptitle(f"How productive must an open cow be to be retained?  —  {tag}",
                  fontsize=13, fontweight="bold")
@@ -230,21 +230,20 @@ def fig_stay_map(qf, tag, outdir, macs=range(1, 21), prod_grid=None, contour=Fal
     prod_grid = np.linspace(PROD_MIN, PROD_MAX, 265) if prod_grid is None else prod_grid
     vmax = macs[-1] + 1
     fig, axes = plt.subplots(1, 2, figsize=(13, 5.5), sharey=True)
-    for ax, disease, hlabel in zip(axes, (0, 1), ("healthy", "with clinical mastitis")):
+    for ax, disease, hlabel in zip(axes, (0, 1), ("No CM", "CM")):
         Z = np.array([[critical_mac(qf, p, prod, macs, disease=disease) for prod in prod_grid]
                       for p in PARITIES], dtype=float)
         im = ax.pcolormesh(prod_grid, PARITIES, Z, cmap=BUOR, shading="auto", vmin=1, vmax=vmax)
         if contour:
             cs = ax.contour(prod_grid, PARITIES, Z, levels=[2, 4, 6, 8, 10],
-                            colors="k", linewidths=0.9)
+                            colors="k", linewidths=1.5)
             ax.clabel(cs, fmt="MAC %d", fontsize=7)
         ax.axvline(PROD_MEAN, color="k", ls=":", lw=1)
-        ax.set_xlabel("Production level  (multiplier on lactation curve)")
+        ax.set_xlabel("Production level")
         ax.set_title(hlabel)
     axes[0].set_ylabel("Parity"); axes[0].set_yticks(PARITIES)
     cbar = fig.colorbar(im, ax=axes, fraction=0.046, pad=0.02,
-                        label="Month after calving when replacement becomes optimal\n"
-                              "(high values = kept through lactation)")
+                        label="MAC when replacement becomes optimal")
     cbar.set_ticks(range(2, vmax + 1, 2))            # integer MAC ticks only
     cbar.ax.set_yticklabels([str(int(t)) for t in range(2, vmax + 1, 2)])
     fig.suptitle(f"How long can an open cow stay before culling is optimal?  —  {tag}",
@@ -271,7 +270,7 @@ def main():
                     help="comma list of seeds to average over (default: all 5)")
     ap.add_argument("--mac", type=int, default=DEFAULT_MAC)
     ap.add_argument("--figs", default="1,2,3,4,5,6,7,8", help="comma list of figure numbers")
-    ap.add_argument("--cmap", default=None,
+    ap.add_argument("--cmap", default="YlGnBu",
                     help="override the heatmap colormap (e.g. coolwarm, viridis, PuOr, cividis, RdBu_r)")
     args = ap.parse_args()
     figs = set(x.strip() for x in args.figs.split(","))
