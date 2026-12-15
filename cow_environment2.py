@@ -193,9 +193,10 @@ class CowEnv:
                     # If the cow has reached the maximum parity in the model, she is assumed to be dead after calving and replaced by a new springer.
                     if next_parity > max(self.parity_range):
                         slaughter_income = 0
+                        treatment_cost = animal_constants.MASTITIS_TREATMENT_COST_PER_MONTH if disease == 1 else 0 # CM treatment in this final month
                         feed_cost = self.calculate_feed_cost(parity, mac, mip, disease, prod_level) # assume the culling happen at the end of the month, so we still need to pay feed cost for this month
                         reward = (milk_income + calf_income + slaughter_income # only calf income is non-zero, because this old cow is currently dry and  dead after calving
-                                  - animal_constants.REPLACEMENT_COST - feed_cost)
+                                  - treatment_cost - animal_constants.REPLACEMENT_COST - feed_cost)
                         self.state = (0, 0, 9, 0, self.sample_production_level())  # replaced by a new springer
                         return self.state, reward
                 elif mip == 0: # breeding
@@ -227,14 +228,14 @@ class CowEnv:
                         slaughter_income = 0
                         feed_cost = self.calculate_feed_cost(parity, mac, mip, disease, prod_level) # assume the culling happen at the end of the month, so we still need to pay feed cost for this month
                         reward = (milk_income + calf_income + slaughter_income # only milk income is non-zero, because this old cow is currently non-pregnant and milking and dead after MAC > max MAC
-                                    - animal_constants.REPLACEMENT_COST - feed_cost)
+                                    - treatment_cost - animal_constants.REPLACEMENT_COST - feed_cost)
                         self.state = (0, 0, 9, 0, self.sample_production_level())  # replaced by a new springer
                         return self.state, reward
                     else: # if the cow has not yet reached max parity, she is assumed to be alive but replaced by a new springer after max MAC 
                         slaughter_income = self.calculate_slaughter_income(parity, disease) 
                         feed_cost = self.calculate_feed_cost(parity, mac, mip, disease, prod_level) # assume the culling happen at the end of the month, so we still need to pay feed cost for this month
                         reward = (milk_income + calf_income + slaughter_income
-                                    - animal_constants.REPLACEMENT_COST - feed_cost)
+                                    - treatment_cost - animal_constants.REPLACEMENT_COST - feed_cost)
                         self.state = (0, 0, 9, 0, self.sample_production_level())  # replaced by a new springer
                         return self.state, reward
 
