@@ -34,7 +34,11 @@ from pathlib import Path
 import pickle
 
 import matplotlib.pyplot as plt
+# JDS: axes and tick marks black and at least 1 pt thick
+plt.rcParams.update({"axes.linewidth": 1.0, "xtick.major.width": 1.0, "ytick.major.width": 1.0,
+                     "xtick.minor.width": 1.0, "ytick.minor.width": 1.0})
 import matplotlib.gridspec as gridspec
+from matplotlib.ticker import MaxNLocator, MultipleLocator
 import numpy as np
 from scipy.ndimage import uniform_filter1d
 
@@ -423,8 +427,13 @@ def save_mastitis_cost_csv(table, scenario_code, output_dir):
 def plot_heatmap(ax, heatmap, parities, macs, title, cmap="RdYlGn",
                  ylabel="Parity", xlabel="Month After Calving (MAC)",
                  cbar_label="Q(Keep) \u2212 Q(Replace)", symmetric=True,
-                 fs_scale=1.0):
-    """Shared heatmap plotting. fs_scale shrinks/grows all font sizes together."""
+                 fs_scale=1.0, font_size=None, xtick_every=4, title_size=None,
+                 title_weight="bold", ytick_every=1):
+    """Shared heatmap plotting. fs_scale shrinks/grows all font sizes together;
+    font_size, if given, sets every text element to that size (pt)."""
+    f_lab = font_size or 10 * fs_scale
+    f_tick = font_size or 9 * fs_scale
+    f_rng = font_size or max(8, 8.5 * fs_scale)
     if np.any(~np.isnan(heatmap)):
         if symmetric:
             vmax = np.nanmax(np.abs(heatmap))
@@ -437,37 +446,41 @@ def plot_heatmap(ax, heatmap, parities, macs, title, cmap="RdYlGn",
 
     im = ax.imshow(heatmap, aspect="auto", cmap=cmap, origin="lower",
                    vmin=vmin, vmax=vmax)
-    ax.set_xlabel(xlabel, fontsize=10 * fs_scale)
-    ax.set_ylabel(ylabel, fontsize=10 * fs_scale)
-    ax.set_title(title, fontsize=11 * fs_scale, fontweight="bold")
+    ax.set_xlabel(xlabel, fontsize=f_lab)
+    ax.set_ylabel(ylabel, fontsize=f_lab)
+    ax.set_title(title, fontsize=title_size or f_lab, fontweight=title_weight)
     ax.set_xticks(np.arange(len(macs)))
-    ax.set_xticklabels(macs, fontsize=7 * fs_scale)
+    ax.set_xticklabels([m if m % xtick_every == 0 else "" for m in macs], fontsize=f_tick)
     ax.set_yticks(np.arange(len(parities)))
-    ax.set_yticklabels(parities, fontsize=9 * fs_scale)
-    cbar = plt.colorbar(im, ax=ax, shrink=0.85)
-    cbar.set_label(cbar_label, fontsize=9 * fs_scale)
-    cbar.ax.tick_params(labelsize=8 * fs_scale)
+    ax.set_yticklabels([p if p % ytick_every == 0 else "" for p in parities], fontsize=f_tick)
+    cbar = plt.colorbar(im, ax=ax, shrink=0.85, fraction=0.05, pad=0.03)
+    cbar.set_label(cbar_label, fontsize=f_tick)
+    cbar.ax.tick_params(labelsize=f_tick)
+    cbar.locator = MaxNLocator(nbins=7)   # denser colour-bar ticks
+    cbar.update_ticks()
 
     # Add range text box in upper-left corner
     actual_min = np.nanmin(heatmap)
     actual_max = np.nanmax(heatmap)
     range_text = f"Range: [{actual_min:.0f}, {actual_max:.0f}]"
     ax.text(0.02, 0.98, range_text, transform=ax.transAxes,
-            fontsize=8 * fs_scale, verticalalignment='top', horizontalalignment='left',
-            bbox=dict(boxstyle='round', facecolor='lightyellow',
+            fontsize=f_rng, verticalalignment='top', horizontalalignment='left',
+            bbox=dict(boxstyle='round,pad=0.2', facecolor='lightyellow',
                      edgecolor='black', alpha=0.7))
 
     return im
 
 
 def plot_line_chart_combined(q_tables, parity, title, ax, smooth=True,
-                             fs_scale=1.0, ylabel="Q(Keep) − Q(Replace)"):
+                             fs_scale=1.0, ylabel="Q(Keep) − Q(Replace)",
+                             legend=True, lw=2, ms=3.5, grid=True, xtick_step=2,
+                             font_size=None, title_size=None, title_weight="bold"):
     """Line plot with healthy (solid) and mastitis (dashed) overlaid.
 
     fs_scale shrinks/grows all font sizes together; ylabel overrides the y-axis label.
     """
     track_colors = ["#1f77b4", "#e377c2", "#f28e2b"]
-    open_color = "#555555"
+    open_color = "black"     # JDS: avoid gray lines
 
     disease_styles = {
         0: ("-",  "o", "full",  1.0),
@@ -499,7 +512,7 @@ def plot_line_chart_combined(q_tables, parity, title, ax, smooth=True,
             label += health_label
 
             ax.plot(mac_list, smoothed, linestyle=ls, marker=marker,
-                    fillstyle=fillstyle, linewidth=2, markersize=3.5,
+                    fillstyle=fillstyle, linewidth=lw, markersize=ms,
                     color=color, alpha=alpha, label=label)
             ax.fill_between(mac_list, smoothed - ses, smoothed + ses,
                            alpha=0.08 if disease == 1 else 0.12, color=color)
@@ -517,21 +530,26 @@ def plot_line_chart_combined(q_tables, parity, title, ax, smooth=True,
 
             label = "Open" + health_label
             ax.plot(mac_list, smoothed, linestyle=ls, marker='s',
-                    fillstyle=fillstyle, linewidth=2, markersize=3.5,
-                    color=open_color, alpha=alpha, label=label)
+                    fillstyle=fillstyle, linewidth=lw, markersize=ms,
+                    color=open_color, alpha=1.0, label=label)
             ax.fill_between(mac_list, smoothed - ses, smoothed + ses,
                            alpha=0.06 if disease == 1 else 0.08, color=open_color)
 
-    ax.axhline(y=0, color="black", linestyle="--", linewidth=1, alpha=0.5)
-    ax.set_xlabel("Month After Calving (MAC)", fontsize=10 * fs_scale)
-    ax.set_xticks(range(0, 21, 2))
+    ax.axhline(y=0, color="black", linestyle=":", linewidth=min(1.0, lw))
+    f_lab = font_size or 10 * fs_scale
+    f_tick = font_size or 9 * fs_scale
+    ax.set_xlabel("Month After Calving (MAC)", fontsize=f_lab)
+    ax.set_xticks(range(0, 21, xtick_step))
+    ax.yaxis.set_major_locator(MaxNLocator(nbins=10, steps=[1, 2, 2.5, 5, 10]))
     ax.set_xlim(0.5, 20.5)
-    ax.set_ylabel(ylabel, fontsize=10 * fs_scale)
-    ax.set_title(title, fontsize=11 * fs_scale, fontweight="bold")
-    ax.tick_params(labelsize=9 * fs_scale)
-    ax.legend(fontsize=6.5 * fs_scale, loc="best", ncol=2, columnspacing=0.8,
-             handlelength=2.5, handletextpad=0.4)
-    ax.grid(True, alpha=0.3)
+    ax.set_ylabel(ylabel, fontsize=f_lab)
+    ax.set_title(title, fontsize=title_size or f_lab, fontweight=title_weight)
+    ax.tick_params(labelsize=f_tick)
+    if legend:
+        ax.legend(fontsize=6.5 * fs_scale, loc="best", ncol=2, columnspacing=0.8,
+                  handlelength=2.5, handletextpad=0.4)
+    if grid:
+        ax.grid(True, alpha=0.3)
     # ax.text(0.98, 0.02,
     #         "Solid = Healthy | Dashed = Mastitis\nAbove 0: Keep | Below 0: Cull",
     #         transform=ax.transAxes, fontsize=7,
@@ -548,36 +566,40 @@ def plot_option_d(scenario_code, q_tables, output_dir):
     scenario_name = SCENARIO_NAMES.get(scenario_code, scenario_code)
     n_seeds = len(q_tables)
 
-    # Compact layout: tighter inter-panel spacing, no figure title. Fonts are
-    # scaled UP so they stay readable once the figure is shrunk into the paper
-    # (the panels are large, so large text reads as proportionate here).
-    FS = 1.45          # global font scale for this figure
-    PANEL_FS = 22      # (a)-(f) corner labels
-    PANEL_X = -0.11    # (a)-(f) label position (default -0.08): nudged left
-    PANEL_Y = 1.08     # (a)-(f) label position (default 1.05): nudged up
+    # Drawn at JDS full-page width (19 cm = 7.48 in), with the original 2 x 3 layout
+    # and proportions; all text >= 8 pt as the JDS guideline asks.
+    FONT = 8           # axis labels, ticks, legends, pt
+    TITLE_FS = 8       # panel titles (bold), pt
+    PANEL_FS = 9       # (a)-(f) corner labels, bold
     CBAR_LABEL = ""
+    LW, MS = 1.0, 2.2  # line width (JDS: >= 1 pt) and marker size
 
-    fig = plt.figure(figsize=(22, 13))
-    gs = fig.add_gridspec(2, 3, hspace=0.24, wspace=0.18)
+    # Constrained layout packs the panels as close as their labels allow;
+    # W_PAD / H_PAD (inches) are the only white space left between panels.
+    W_PAD, H_PAD = 0.02, 0.04
+    # 7.3 in canvas + savefig's 0.1 in margins = 19 cm saved width
+    fig = plt.figure(figsize=(7.3, 4.4), layout="constrained")
+    fig.get_layout_engine().set(w_pad=W_PAD, h_pad=H_PAD, wspace=0.0, hspace=0.0)
+    gs_rows = fig.add_gridspec(2, 1)
+    top = gs_rows[0].subgridspec(1, 3, width_ratios=[1.1, 1.1, 1.0])
+    bottom = gs_rows[1].subgridspec(1, 3)
 
     # (a) Replacement Heatmap: Healthy
-    ax_a = fig.add_subplot(gs[0, 0])
+    ax_a = fig.add_subplot(top[0])
     heatmap_h, parities, macs = extract_heatmap_parity_mac(q_tables, disease_status=0)
-    plot_heatmap(ax_a, heatmap_h, parities, macs,
-                 "Replacement Decision Heatmap\n(Open, no CM)",
-                 cbar_label=CBAR_LABEL, fs_scale=FS)
-    add_subplot_label(ax_a, 'a', fontsize=PANEL_FS, x=PANEL_X, y=PANEL_Y)
+    plot_heatmap(ax_a, heatmap_h, parities, macs, "Open, no CM",
+                 cbar_label=CBAR_LABEL, font_size=FONT, xtick_every=4, title_size=TITLE_FS,
+                 ytick_every=2)
 
     # (b) Replacement Heatmap: Mastitis
-    ax_b = fig.add_subplot(gs[0, 1])
+    ax_b = fig.add_subplot(top[1])
     heatmap_d, parities, macs = extract_heatmap_parity_mac(q_tables, disease_status=1)
-    plot_heatmap(ax_b, heatmap_d, parities, macs,
-                 "Replacement Decision Heatmap\n(Open, CM)",
-                 cbar_label=CBAR_LABEL, fs_scale=FS)
-    add_subplot_label(ax_b, 'b', fontsize=PANEL_FS, x=PANEL_X, y=PANEL_Y)
+    plot_heatmap(ax_b, heatmap_d, parities, macs, "Open, CM",
+                 cbar_label=CBAR_LABEL, font_size=FONT, xtick_every=4, title_size=TITLE_FS,
+                 ytick_every=2)
 
     # (c) Replacement Boundary Line Plot
-    ax_c = fig.add_subplot(gs[0, 2])
+    ax_c = fig.add_subplot(top[2])
 
     bound_healthy_open = find_culling_boundary(q_tables, disease=0)
     bound_mastitis_open = find_culling_boundary(q_tables, disease=1)
@@ -599,33 +621,59 @@ def plot_option_d(scenario_code, q_tables, output_dir):
     for bounds, color, style, label in styles:
         p_vals, b_vals = get_bv(bounds, parities_plot)
         if p_vals:
-            ax_c.plot(p_vals, b_vals, style, color=color, linewidth=2,
-                      markersize=6, label=label)
+            ax_c.plot(p_vals, b_vals, style, color=color, linewidth=LW,
+                      markersize=MS + 0.5, label=label)
 
-    ax_c.set_xlabel("Parity", fontsize=10 * FS)
-    ax_c.set_ylabel("Month After Calving", fontsize=10 * FS)
-    ax_c.set_title("Replacement Boundary",
-                   fontsize=11 * FS, fontweight="bold")
+    ax_c.set_xlabel("Parity", fontsize=FONT)
+    ax_c.set_ylabel("Month After Calving", fontsize=FONT)
+    ax_c.set_title("Replacement Boundary", fontsize=TITLE_FS, fontweight="bold")
     ax_c.set_xticks(parities_plot)
-    ax_c.tick_params(labelsize=9 * FS)
-    ax_c.legend(fontsize=9 * FS, loc="best")
-    ax_c.grid(True, alpha=0.3)
-    # ax_c.text(0.98, 0.98, "Lower = earlier culling",
-    #           transform=ax_c.transAxes, fontsize=8,
-    #           va='top', ha='right',
-    #           bbox=dict(boxstyle="round", facecolor="lightyellow", alpha=0.4))
-    add_subplot_label(ax_c, 'c', fontsize=PANEL_FS, x=PANEL_X, y=PANEL_Y)
+    ax_c.set_xticklabels([str(p) if p % 2 else "" for p in parities_plot])
+    ax_c.tick_params(labelsize=FONT)
+    ax_c.set_ylim(0, ax_c.get_ylim()[1] * 1.4)    # headroom so the legend sits above the lines
+    ax_c.set_yticks(range(0, int(ax_c.get_ylim()[1]) + 1, 2))
+    ax_c.legend(fontsize=FONT, loc="upper right", handlelength=1.6)
 
     # (d)(e)(f) Line plots: Parity 1, 3, 5
-    for idx, (parity, title, label) in enumerate([
-        (1, "Parity 1", 'd'),
-        (3, "Parity 3", 'e'),
-        (5, "Parity 5", 'f'),
-    ]):
-        ax = fig.add_subplot(gs[1, idx])
+    bottom_axes = []
+    for col, (parity, title) in enumerate([(1, "Parity 1"), (3, "Parity 3"), (5, "Parity 5")]):
+        ax = fig.add_subplot(bottom[col])
         plot_line_chart_combined(q_tables, parity, title, ax, smooth=True,
-                                 fs_scale=FS, ylabel="Cow value ($)")
-        add_subplot_label(ax, label, fontsize=PANEL_FS, x=PANEL_X, y=PANEL_Y)
+                                 ylabel="Cow value ($)", legend=False, lw=LW, ms=MS,
+                                 grid=False, xtick_step=4, font_size=FONT,
+                                 title_size=TITLE_FS)
+        bottom_axes.append(ax)
+
+    # (d)-(f) share one y range, so cow values compare directly across parities;
+    # ticks every $500.
+    lo = min(a.get_ylim()[0] for a in bottom_axes)
+    hi = max(a.get_ylim()[1] for a in bottom_axes)
+    step = 500
+    lo, hi = step * np.floor(lo / step), step * np.ceil(hi / step)
+    for a in bottom_axes:
+        a.set_ylim(lo, hi)
+        a.yaxis.set_major_locator(MultipleLocator(step))
+
+    # Run the layout once, then freeze it and put each panel letter at the
+    # top-left corner of its panel's labels, level with the panel title.
+    fig.canvas.draw()
+    fig.set_layout_engine("none")
+    renderer = fig.canvas.get_renderer()
+    to_fig = fig.transFigure.inverted()
+    for ax_p, letter in zip([ax_a, ax_b, ax_c] + bottom_axes, "abcdef"):
+        bb = ax_p.get_tightbbox(renderer)
+        x0, y1 = to_fig.transform((bb.x0, bb.y1))
+        fig.text(x0, y1, f"({letter})", fontsize=PANEL_FS, fontweight="bold",
+                 va="top", ha="left")
+
+    # One shared legend for (d)-(f) below the figure, so it does not cover the lines
+    handles, labels = ax.get_legend_handles_labels()
+    order = [0, 4, 1, 5, 2, 6, 3, 7]   # columns pair each no-CM entry with its CM entry
+    order = [i for i in order if i < len(handles)]
+    fig.legend([handles[i] for i in order], [labels[i] for i in order],
+               loc="upper center", bbox_to_anchor=(0.5, 0.0),
+               ncol=4, fontsize=FONT, frameon=False, columnspacing=1.5,
+               handlelength=2.5)
 
     path = output_dir / f"{scenario_code}_policy_overview.png"
     fig.savefig(path, dpi=300, bbox_inches="tight")
@@ -1174,9 +1222,10 @@ def plot_cross_scenario_culling_boundary(all_scenario_qtables, output_dir):
     # Compact scenario labels for the legend
     SCENARIO_ABBR = {'2025': 'BL', 'OG': 'OG', 'OB': 'OB', 'UG': 'UG', 'UB': 'UB'}
     # Font sizes (bumped up for readability in the paper)
-    FS_LABEL, FS_TITLE, FS_LEGEND, FS_PANEL, FS_TICK = 17, 19, 15, 22, 15
+    # Drawn at JDS two-column width (14 cm = 5.51 in); all text >= 8 pt.
+    FS_LABEL, FS_TITLE, FS_LEGEND, FS_PANEL, FS_TICK = 8, 8, 8, 9, 8
 
-    fig, axes = plt.subplots(1, 2, figsize=(16, 6), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(5.51, 2.3), sharey=True)
 
     for disease, panel_title, panel_label in panel_specs:
         ax = axes[disease]
@@ -1198,7 +1247,7 @@ def plot_cross_scenario_culling_boundary(all_scenario_qtables, output_dir):
             if p_vals:
                 ax.plot(p_vals, b_vals,
                         linestyle=linestyle, marker='o',
-                        color=color, linewidth=2, markersize=6,
+                        color=color, linewidth=1.0, markersize=2.2,
                         label=SCENARIO_ABBR.get(scenario_code, sc_label))
 
         ax.set_xlabel('Parity', fontsize=FS_LABEL)
@@ -1210,12 +1259,14 @@ def plot_cross_scenario_culling_boundary(all_scenario_qtables, output_dir):
         ax.set_yticks(range(max(1, int(np.floor(ymin))),
                             int(np.ceil(ymax)) + 1))
         ax.tick_params(labelsize=FS_TICK)
-        ax.legend(fontsize=FS_LEGEND, loc='best', framealpha=0.85)
-        ax.grid(True, alpha=0.3)
-        ax.text(-0.08, 1.10, panel_label, transform=ax.transAxes,
+        ax.set_yticks(range(1, 16, 2))
+        ax.text(-0.15, 1.12, panel_label, transform=ax.transAxes,
                 fontsize=FS_PANEL, fontweight='bold', va='top', ha='left')
 
     fig.tight_layout()
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.02),
+               ncol=len(labels), fontsize=FS_LEGEND, frameon=False)
 
     out_path = output_dir / 'cross_scenario_culling_boundary.png'
     fig.savefig(out_path, dpi=300, bbox_inches='tight')
