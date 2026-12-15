@@ -88,15 +88,15 @@ def transitions(env, ac, state, action):
         return out
 
     milk = env.calculate_milk_income(parity, mac, mip, disease)
+    treatment = ac.MASTITIS_TREATMENT_COST_PER_MONTH if disease == 1 else 0.0   # CM treatment this month, forced-exit months included
     next_mac = mac + 1
 
     if mip == 9:  # calving
         calf = ac.CALF_PRICE
         next_parity = parity + 1
-        if next_parity > MAX_PARITY:                      # dies after final calving (returns before disease block)
-            out.append((p_surv, milk + calf - ac.REPLACEMENT_COST - feed, SPR))
+        if next_parity > MAX_PARITY:                      # dies after final calving
+            out.append((p_surv, milk + calf - treatment - ac.REPLACEMENT_COST - feed, SPR))
             return out
-        treatment = ac.MASTITIS_TREATMENT_COST_PER_MONTH if disease == 1 else 0.0
         r = milk + calf - treatment - feed
         for p_dis, nd in disease_dist(ac, parity, disease):
             out.append((p_surv * p_dis, r, (next_parity, 1, 0, nd)))
@@ -107,12 +107,11 @@ def transitions(env, ac, state, action):
         breed_cost = ac.BREED_COST_PER_INSEM if breed_attempt else 0.0
         if next_mac > MAX_MAC:                            # reaches max lactation length while open
             if parity == MAX_PARITY:                      # forced exit, no slaughter (dies)
-                r = milk - ac.REPLACEMENT_COST - feed
-            else:                                         # forced exit, slaughter income (code drops breed/treatment cost here)
-                r = milk + env.calculate_slaughter_income(parity, disease) - ac.REPLACEMENT_COST - feed
+                r = milk - treatment - ac.REPLACEMENT_COST - feed
+            else:                                         # forced exit, slaughter income (no insemination at MAC 20)
+                r = milk + env.calculate_slaughter_income(parity, disease) - treatment - ac.REPLACEMENT_COST - feed
             out.append((p_surv, r, SPR))
             return out
-        treatment = ac.MASTITIS_TREATMENT_COST_PER_MONTH if disease == 1 else 0.0
         r = milk - breed_cost - treatment - feed
         if breed_attempt:
             pb = breed_success_prob(ac, parity, mac, disease)
@@ -127,12 +126,11 @@ def transitions(env, ac, state, action):
     # mip in 1..8 : continue pregnancy
     if next_mac > MAX_MAC:
         if parity == MAX_PARITY:
-            r = milk - ac.REPLACEMENT_COST - feed
+            r = milk - treatment - ac.REPLACEMENT_COST - feed
         else:
-            r = milk + env.calculate_slaughter_income(parity, disease) - ac.REPLACEMENT_COST - feed
+            r = milk + env.calculate_slaughter_income(parity, disease) - treatment - ac.REPLACEMENT_COST - feed
         out.append((p_surv, r, SPR))
         return out
-    treatment = ac.MASTITIS_TREATMENT_COST_PER_MONTH if disease == 1 else 0.0
     r = milk - treatment - feed
     for p_dis, nd in disease_dist(ac, parity, disease):
         out.append((p_surv * p_dis, r, (parity, next_mac, mip + 1, nd)))
