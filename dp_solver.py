@@ -29,7 +29,7 @@ MIP_RANGE    = range(10)   # 0..9
 DIS_RANGE    = range(2)    # 0/1
 GAMMA        = 0.95
 SPR          = (0, 0, 9, 0)   # springer state the stall enters the month after a forced exit
-FRESH        = (1, 1, 0, 0)   # state after a voluntary replacement (heifer calves within the month)
+FRESH        = (1, 1, 0, 0)   # state after a voluntary replacement or a death (heifer calves within the month)
 MAX_PARITY   = 12
 MAX_MAC      = 20
 SCENARIOS    = ['2025', 'OG', 'OB', 'UG', 'UB']
@@ -80,8 +80,9 @@ def transitions(env, ac, state, action):
     base_death = ac.DEATH_RATE[parity] / 100.0
     pd = base_death * (ac.MASTITIS_SICK_DEATH_RATE_MULTIPLIER if disease == 1 else 1.0)
     pd = min(max(pd, 0.0), 1.0)
-    if pd > 0:
-        out.append((pd, 0.0 - ac.REPLACEMENT_COST - feed, SPR))   # on-farm death
+    if pd > 0:   # on-farm death at the beginning of the month, same timeline as a replacement
+        heifer = ac.CALF_PRICE - env.calculate_feed_cost(0, 0, 9, 0)
+        out.append((pd, 0.0 - ac.REPLACEMENT_COST + heifer, FRESH))
     p_surv = 1.0 - pd
     if p_surv <= 0:
         return out
