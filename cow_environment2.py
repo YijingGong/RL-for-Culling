@@ -115,6 +115,24 @@ class CowEnv:
 
         return self.state
 
+    def _heifer_month(self):
+        """Return the reward and next state for a month occupied by a replacement heifer.
+
+        A voluntary replacement or an on-farm death is assumed to happen at the
+        beginning of the month. The replacement springing heifer occupies the stall
+        for that month and calves at its end, so the next state is a fresh
+        first-parity cow at MAC 1 with a newly drawn production level. Springers
+        cannot die or develop CM (DEATH_RATE[0] = 0, MASTITIS_DISEASE_RISK[0] = 0)
+        and give no milk, so this month is deterministic apart from that draw.
+
+        Returns:
+            tuple[float, tuple[int, int, int, int, float]]: Calf revenue minus the
+            heifer's feed cost for the month, and the next state (1, 1, 0, 0, prod_level).
+        """
+        calf_income = animal_constants.CALF_PRICE
+        feed_cost = self.calculate_feed_cost(0, 0, 9, 0)  # springer heifer: fixed 9 kg DM/d
+        return calf_income - feed_cost, (1, 1, 0, 0, self.sample_production_level())
+
     def step(self, action):
         """Advance the environment one month based on the action.
 
@@ -137,10 +155,11 @@ class CowEnv:
         # print("state:", parity, mac, mip, disease, prod_level)
 
         if action == 'replace':
-            slaughter_income = self.calculate_slaughter_income(parity, disease) 
-            feed_cost = self.calculate_feed_cost(parity, mac, mip, disease, prod_level) # assume the culling happen at the end of the month, so we still need to pay feed cost for this month
-            reward = slaughter_income - animal_constants.REPLACEMENT_COST - feed_cost
-            self.state = (0, 0, 9, 0, self.sample_production_level()) # replaced by a new springer
+            # Replacement at the beginning of the month: the culled cow is sold for slaughter and the
+            # replacement heifer occupies the stall this month, calving at its end (see _heifer_month).
+            slaughter_income = self.calculate_slaughter_income(parity, disease)
+            heifer_reward, self.state = self._heifer_month()
+            reward = slaughter_income - animal_constants.REPLACEMENT_COST + heifer_reward
             # print(">replace")
             # print("slaughter_income:", slaughter_income, "replacement_cost", animal_constants.REPLACEMENT_COST )
         else: # 'keep' 
