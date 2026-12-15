@@ -155,10 +155,11 @@ class CowEnv:
             # death
             if self.death_status(parity, disease): # died
                 # print(">keep died")
+                # Death at the beginning of the month, on the same timeline as a voluntary replacement:
+                # no slaughter income, and the replacement heifer occupies the stall this month.
                 slaughter_income = 0 # it's 0 because it is a dead cow
-                feed_cost = self.calculate_feed_cost(parity, mac, mip, disease) # assume the culling happen at the end of the month, so we still need to pay feed cost for this month
-                reward = slaughter_income - animal_constants.REPLACEMENT_COST - feed_cost
-                self.state = (0, 0, 9, 0) # replaced by a new springer
+                heifer_reward, self.state = self._heifer_month()
+                reward = slaughter_income - animal_constants.REPLACEMENT_COST + heifer_reward
                 # print("slaughter_income:", slaughter_income, "replacement_cost", animal_constants.REPLACEMENT_COST )
             else:
                 # milking
