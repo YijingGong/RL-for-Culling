@@ -62,6 +62,7 @@ class CowEnv:
         self.state = (0, 0, 9, 0)
         self.parameter_a = self.parameter_b = self.parameter_c = None
         self.actions = ['keep', 'replace']
+        self.last_event = None  # replacement event of the last step: None, 'voluntary', 'death', 'forced_parity', 'forced_mac'
         self.parity_range = parity_range
         self.mac_range = mac_range
         self.mip_range = mip_range
@@ -123,11 +124,17 @@ class CowEnv:
         Args:
             action (str): Either 'keep' or 'replace'.
 
+        Sets self.last_event to the replacement event of this step (None if the
+        cow stays): 'voluntary', 'death', 'forced_parity' (parity 12 at calving)
+        or 'forced_mac' (MAC 20 reached). Evaluation code reads it to classify
+        replacements and to count the replacement heifer's month.
+
         Returns:
             tuple[tuple[int, int, int, int], float]: Next state and scalar reward.
         """
         # Ensure scenario is loaded before using animal_constants
         _ensure_scenario_loaded()
+        self.last_event = None
         
         slaughter_income = 0
         calf_income = 0
@@ -144,6 +151,7 @@ class CowEnv:
             slaughter_income = self.calculate_slaughter_income(parity, disease)
             heifer_reward, self.state = self._heifer_month()
             reward = slaughter_income - animal_constants.REPLACEMENT_COST + heifer_reward
+            self.last_event = 'voluntary'
             # print(">replace")
             # print("slaughter_income:", slaughter_income, "replacement_cost", animal_constants.REPLACEMENT_COST )
         else: # 'keep' 
@@ -160,6 +168,7 @@ class CowEnv:
                 slaughter_income = 0 # it's 0 because it is a dead cow
                 heifer_reward, self.state = self._heifer_month()
                 reward = slaughter_income - animal_constants.REPLACEMENT_COST + heifer_reward
+                self.last_event = 'death'
                 # print("slaughter_income:", slaughter_income, "replacement_cost", animal_constants.REPLACEMENT_COST )
             else:
                 # milking
@@ -181,6 +190,7 @@ class CowEnv:
                         feed_cost = self.calculate_feed_cost(parity, mac, mip, disease) # assume the culling happen at the end of the month, so we still need to pay feed cost for this month
                         reward = (milk_income + calf_income + slaughter_income # only calf income is non-zero, because this old cow is currently dry and  dead after calving
                                   - treatment_cost - animal_constants.REPLACEMENT_COST - feed_cost)
+                        self.last_event = 'forced_parity'
                         self.state = (0, 0, 9, 0)  # replaced by a new springer
                         return self.state, reward
                 elif mip == 0: # breeding
@@ -213,6 +223,7 @@ class CowEnv:
                         feed_cost = self.calculate_feed_cost(parity, mac, mip, disease) # assume the culling happen at the end of the month, so we still need to pay feed cost for this month
                         reward = (milk_income + calf_income + slaughter_income # only milk income is non-zero, because this old cow is currently non-pregnant and milking and dead after MAC > max MAC
                                     - treatment_cost - animal_constants.REPLACEMENT_COST - feed_cost)
+                        self.last_event = 'forced_mac'
                         self.state = (0, 0, 9, 0)  # replaced by a new springer
                         return self.state, reward
                     else: # if the cow has not yet reached max parity, she is assumed to be alive but replaced by a new springer after max MAC 
@@ -220,6 +231,7 @@ class CowEnv:
                         feed_cost = self.calculate_feed_cost(parity, mac, mip, disease) # assume the culling happen at the end of the month, so we still need to pay feed cost for this month
                         reward = (milk_income + calf_income + slaughter_income
                                     - treatment_cost - animal_constants.REPLACEMENT_COST - feed_cost)
+                        self.last_event = 'forced_mac'
                         self.state = (0, 0, 9, 0)  # replaced by a new springer
                         return self.state, reward
 

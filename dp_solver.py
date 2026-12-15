@@ -64,7 +64,11 @@ def breed_success_prob(ac, parity, mac, disease):
 
 
 def transitions(env, ac, state, action):
-    """Exact list of (prob, reward, next_state), mirroring CowEnv.step()."""
+    """Exact list of (prob, reward, next_state, event), mirroring CowEnv.step().
+
+    event is the replacement event of the outcome, as CowEnv.step() reports it in
+    env.last_event: None, 'voluntary', 'death', 'forced_parity' or 'forced_mac'.
+    """
     parity, mac, mip, disease = state
     feed = env.calculate_feed_cost(parity, mac, mip, disease)
 
@@ -73,7 +77,7 @@ def transitions(env, ac, state, action):
         # at its end (mirrors CowEnv._heifer_month)
         slaughter = env.calculate_slaughter_income(parity, disease)
         heifer = ac.CALF_PRICE - env.calculate_feed_cost(0, 0, 9, 0)
-        return [(1.0, slaughter - ac.REPLACEMENT_COST + heifer, FRESH)]
+        return [(1.0, slaughter - ac.REPLACEMENT_COST + heifer, FRESH, 'voluntary')]
 
     # ---- action == 'keep' ----
     out = []
@@ -82,7 +86,7 @@ def transitions(env, ac, state, action):
     pd = min(max(pd, 0.0), 1.0)
     if pd > 0:   # on-farm death at the beginning of the month, same timeline as a replacement
         heifer = ac.CALF_PRICE - env.calculate_feed_cost(0, 0, 9, 0)
-        out.append((pd, 0.0 - ac.REPLACEMENT_COST + heifer, FRESH))
+        out.append((pd, 0.0 - ac.REPLACEMENT_COST + heifer, FRESH, 'death'))
     p_surv = 1.0 - pd
     if p_surv <= 0:
         return out
@@ -95,11 +99,11 @@ def transitions(env, ac, state, action):
         calf = ac.CALF_PRICE
         next_parity = parity + 1
         if next_parity > MAX_PARITY:                      # dies after final calving
-            out.append((p_surv, milk + calf - treatment - ac.REPLACEMENT_COST - feed, SPR))
+            out.append((p_surv, milk + calf - treatment - ac.REPLACEMENT_COST - feed, SPR, 'forced_parity'))
             return out
         r = milk + calf - treatment - feed
         for p_dis, nd in disease_dist(ac, parity, disease):
-            out.append((p_surv * p_dis, r, (next_parity, 1, 0, nd)))
+            out.append((p_surv * p_dis, r, (next_parity, 1, 0, nd), None))
         return out
 
     if mip == 0:  # open -> possible breeding
@@ -110,7 +114,7 @@ def transitions(env, ac, state, action):
                 r = milk - treatment - ac.REPLACEMENT_COST - feed
             else:                                         # forced exit, slaughter income (no insemination at MAC 20)
                 r = milk + env.calculate_slaughter_income(parity, disease) - treatment - ac.REPLACEMENT_COST - feed
-            out.append((p_surv, r, SPR))
+            out.append((p_surv, r, SPR, 'forced_mac'))
             return out
         r = milk - breed_cost - treatment - feed
         if breed_attempt:
@@ -120,7 +124,7 @@ def transitions(env, ac, state, action):
             mip_out = [(1.0, 0)]
         for p_mip, nmip in mip_out:
             for p_dis, nd in disease_dist(ac, parity, disease):
-                out.append((p_surv * p_mip * p_dis, r, (parity, next_mac, nmip, nd)))
+                out.append((p_surv * p_mip * p_dis, r, (parity, next_mac, nmip, nd), None))
         return out
 
     # mip in 1..8 : continue pregnancy
@@ -129,11 +133,11 @@ def transitions(env, ac, state, action):
             r = milk - treatment - ac.REPLACEMENT_COST - feed
         else:
             r = milk + env.calculate_slaughter_income(parity, disease) - treatment - ac.REPLACEMENT_COST - feed
-        out.append((p_surv, r, SPR))
+        out.append((p_surv, r, SPR, 'forced_mac'))
         return out
     r = milk - treatment - feed
     for p_dis, nd in disease_dist(ac, parity, disease):
-        out.append((p_surv * p_dis, r, (parity, next_mac, mip + 1, nd)))
+        out.append((p_surv * p_dis, r, (parity, next_mac, mip + 1, nd), None))
     return out
 
 
@@ -146,7 +150,7 @@ def solve(scn, tol=1e-7, max_iter=200000):
                  'replace': transitions(env, ac, s, 'replace')} for s in S}
     for s in S:                                            # sanity: probabilities sum to 1
         for a in ('keep', 'replace'):
-            tot = sum(p for p, _, _ in trans[s][a])
+            tot = sum(t[0] for t in trans[s][a])
             assert abs(tot - 1.0) < 1e-9, f"prob sum {tot} for {s},{a}"
 
     V = np.zeros(len(S))
@@ -157,7 +161,7 @@ def solve(scn, tol=1e-7, max_iter=200000):
             best = -1e18
             for a in ('keep', 'replace'):
                 q = 0.0
-                for p, r, s2 in trans[s][a]:
+                for p, r, s2, _ in trans[s][a]:
                     q += p * (r + GAMMA * V[idx[s2]])
                 if q > best:
                     best = q
@@ -168,8 +172,8 @@ def solve(scn, tol=1e-7, max_iter=200000):
             break
     Q = {}
     for s in S:
-        qk = sum(p * (r + GAMMA * V[idx[s2]]) for p, r, s2 in trans[s]['keep'])
-        qr = sum(p * (r + GAMMA * V[idx[s2]]) for p, r, s2 in trans[s]['replace'])
+        qk = sum(p * (r + GAMMA * V[idx[s2]]) for p, r, s2, _ in trans[s]['keep'])
+        qr = sum(p * (r + GAMMA * V[idx[s2]]) for p, r, s2, _ in trans[s]['replace'])
         Q[s] = {'keep': qk, 'replace': qr}
     Vd = {s: V[idx[s]] for s in S}
     return S, idx, trans, Vd, Q, it + 1, delta
@@ -183,7 +187,7 @@ def stationary_metrics(S, idx, trans, Q):
     exp_rew = np.zeros(n)
     for i, s in enumerate(S):
         a = pol[s]
-        for p, r, s2 in trans[s][a]:
+        for p, r, s2, _ in trans[s][a]:
             P[i, idx[s2]] += p
             exp_rew[i] += p * r
     pi = np.ones(n) / n
@@ -198,24 +202,25 @@ def stationary_metrics(S, idx, trans, Q):
     monthly_reward = float(pi @ exp_rew)
     annual_return = monthly_reward * 12.0
 
+    # Exits are classified by the event tag of each outcome. In a voluntary replacement or
+    # death month the replacement heifer occupies the stall (CowEnv._heifer_month), so that
+    # share of the month counts as parity 0 (springer) in the herd structure.
     vol = mort = invol = 0.0
+    heifer = np.zeros(n)          # probability that state s's month is occupied by a replacement heifer
     for i, s in enumerate(S):
-        parity, mac, mip, dis = s
-        a = pol[s]
-        if a == 'replace':
-            vol += pi[i]
-            continue
-        for p, r, s2 in trans[s]['keep']:
-            if s2 == SPR:
-                if parity == MAX_PARITY and (mip == 9 or mac == MAX_MAC):
-                    invol += pi[i] * p
-                elif mac == MAX_MAC and mip != 9:
-                    invol += pi[i] * p
-                else:
-                    mort += pi[i] * p
+        for p, r, s2, ev in trans[s][pol[s]]:
+            if ev == 'voluntary':
+                vol += pi[i] * p
+            elif ev == 'death':
+                mort += pi[i] * p
+            elif ev in ('forced_parity', 'forced_mac'):
+                invol += pi[i] * p
+            if ev in ('voluntary', 'death'):
+                heifer[i] += p
     monthly_exit = vol + mort + invol
     annual_cull = 12.0 * monthly_exit
-    mean_parity = float(sum(pi[i] * s[0] for i, s in enumerate(S)))
+    occ = pi * (1.0 - heifer)     # share of months occupied by the cow in state s
+    mean_parity = float(sum(occ[i] * s[0] for i, s in enumerate(S)))   # heifer months add parity 0
     prod_life = (1.0 / annual_cull) if annual_cull > 0 else float('nan')
     return {
         'annual_return_per_stall': annual_return,
@@ -226,7 +231,8 @@ def stationary_metrics(S, idx, trans, Q):
         'culling_involuntary_pct': 12.0 * invol * 100,
         'mean_parity_incl_springer': mean_parity,
         'productive_life_yr': prod_life,
-        'springer_time_fraction': float(sum(pi[i] for i, s in enumerate(S) if s == SPR)),
+        'springer_time_fraction': float(sum(pi[i] * heifer[i] for i in range(n))
+                                        + sum(occ[i] for i, s in enumerate(S) if s[0] == 0)),
     }
 
 
