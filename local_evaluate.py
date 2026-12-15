@@ -62,7 +62,7 @@ def get_action(q_table, state):
 
 
 def evaluate_policy(q_table, env, num_episodes=1000, max_steps=180, gamma=0.95,
-                    seed=None):
+                    seed=None, burn_in=120):
     """
     Evaluate a policy by running Monte Carlo episodes from random starts.
     
@@ -70,6 +70,11 @@ def evaluate_policy(q_table, env, num_episodes=1000, max_steps=180, gamma=0.95,
     steady-state herd structure metrics.
     
     Returns: (overall_results, steady_state_results)
+    
+    Each episode first follows the policy for burn_in months without recording
+    (120 by default), so the herd reaches its steady state, and then records
+    max_steps months (180, i.e. 15 years). A random-start herd holds too many old
+    cows; without the burn-in the culling rate is overstated by about 2-3 points.
     """
     if seed is not None:
         np.random.seed(seed)
@@ -94,6 +99,9 @@ def evaluate_policy(q_table, env, num_episodes=1000, max_steps=180, gamma=0.95,
 
     for ep in range(num_episodes):
         state = env.reset()  # Random start
+        # Burn-in: follow the policy without recording, so the herd reaches its steady state
+        for _ in range(burn_in):
+            state, _ = env.step(get_action(q_table, state))
         total_reward = 0.0
         total_discounted = 0.0
         discount = 1.0
@@ -600,7 +608,7 @@ def evaluate_single(pkl_path, scenario, eval_episodes=1000, parity_episodes=500,
     print(f"  Running overall evaluation + steady-state ({eval_episodes} episodes)...", end='', flush=True)
     start = time.time()
     results, steady_state = evaluate_policy(q_table, env, num_episodes=eval_episodes,
-                                           max_steps=180, gamma=0.95, seed=eval_seed)
+                                           max_steps=180, gamma=0.95, seed=eval_seed, burn_in=120)
     print(f" {time.time()-start:.1f}s")
 
     # Per-parity evaluation
