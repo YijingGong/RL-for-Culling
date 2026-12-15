@@ -118,9 +118,7 @@ def evaluate_policy(q_table, env, num_episodes=1000, max_steps=180, gamma=0.95,
 
         for step in range(max_steps):
             current_parity = state[0]
-            parity_counts[current_parity] += 1
             total_steps += 1
-            prod_sum += state[4]        # production level of the cow currently in the stall
 
             action = get_action(q_table, state)
             next_state, reward = env.step(action)
@@ -128,8 +126,14 @@ def evaluate_policy(q_table, env, num_episodes=1000, max_steps=180, gamma=0.95,
             total_discounted += discount * reward
             discount *= gamma
             
-            # Check for replacement
-            repl_type = classify_replacement(action, state, next_state)
+            # Check for replacement (event reported by the environment)
+            repl_type = classify_replacement(env.last_event)
+            # Herd structure: count the animal occupying the stall this month. After a voluntary
+            # replacement or a death (both at the beginning of the month) that is the replacement
+            # heifer, counted as parity 0 (springer).
+            heifer_month = repl_type in ('voluntary', 'death')
+            parity_counts[0 if heifer_month else current_parity] += 1
+            prod_sum += next_state[4] if heifer_month else state[4]   # production level of the animal in the stall
             if repl_type is not None:
                 replacement_parity_counts[current_parity] += 1
                 total_replacements += 1
@@ -299,50 +303,29 @@ def evaluate_by_starting_parity(q_table, env, num_episodes_per_parity=500,
     return parity_results
 
 
-def classify_replacement(action, state, next_state, max_parity=12, max_mac=20):
+def classify_replacement(event):
     """
-    Classify a replacement event into one of three categories.
+    Classify the replacement event reported by CowEnv.step() in env.last_event.
 
-    Checks whether a replacement occurred this step and returns its type.
-    A replacement is detected when next_state == (0, 0, 9, 0) (springer)
-    and the current state was NOT already a springer about to calve naturally.
+    The environment knows which branch it took, so this replaces the earlier
+    inference from (state, next_state), which missed replacements that no longer
+    pass through the springer state and counted deaths in boundary states as
+    involuntary.
+
+    Args:
+        event (str or None): env.last_event after a step: None, 'voluntary',
+            'death', 'forced_parity' or 'forced_mac'.
 
     Returns:
         str or None: 'voluntary', 'death', 'involuntary', or None (no replacement)
     """
-    parity, mac, mip, disease = state[:4]          # ignore production multiplier M
-    next_p, next_mac, next_mip, next_d = next_state[:4]
-
-    # Check if a replacement happened: next state is a springer
-    is_replacement = (next_p == 0 and next_mac == 0 and next_mip == 9)
-
-    if not is_replacement:
-        return None
-
-    # If the agent chose 'replace', it's voluntary
-    if action == 'replace':
+    if event == 'voluntary':
         return 'voluntary'
-
-    # Agent chose 'keep' but replacement happened anyway — involuntary
-    # Sub-classify:
-
-    # Death: cow died stochastically. This happens BEFORE any transition logic.
-    # Detection: action='keep', cow was NOT at a boundary condition
-    # (i.e., not about to overflow parity or MAC), so it must have been death.
-    #
-    # Parity overflow: mip==9 (about to calve) and parity+1 > max_parity
-    # MAC overflow: mac+1 > max_mac
-
-    # Check parity overflow: cow was about to calve (mip==9) and would exceed max parity
-    if mip == 9 and parity + 1 > max_parity:
-        return 'involuntary'  # forced out due to parity overflow after calving
-
-    # Check MAC overflow: next month would exceed max MAC
-    if mac + 1 > max_mac:
-        return 'involuntary'  # forced out due to MAC overflow (failed to conceive in time)
-
-    # Otherwise it must be death (stochastic mortality)
-    return 'death'
+    if event == 'death':
+        return 'death'
+    if event in ('forced_parity', 'forced_mac'):
+        return 'involuntary'
+    return None
 
 
 def evaluate_steady_state_distribution(q_table, env, num_episodes=200,
@@ -393,15 +376,18 @@ def evaluate_steady_state_distribution(q_table, env, num_episodes=200,
 
         for step in range(max_steps):
             current_parity = state[0]
-            parity_counts[current_parity] += 1
             total_steps_all += 1
 
             action = get_action(q_table, state)
             next_state, reward = env.step(action)
 
-            # Classify the replacement type (if any)
-            repl_type = classify_replacement(action, state, next_state,
-                                             max_parity, max_mac)
+            # Classify the replacement type (if any), as reported by the environment
+            repl_type = classify_replacement(env.last_event)
+            # Herd structure: count the animal occupying the stall this month. After a voluntary
+            # replacement or a death (both at the beginning of the month) that is the replacement
+            # heifer, counted as parity 0 (springer).
+            heifer_month = repl_type in ('voluntary', 'death')
+            parity_counts[0 if heifer_month else current_parity] += 1
 
             if repl_type is not None:
                 replacement_parity_counts[current_parity] += 1

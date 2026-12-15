@@ -62,28 +62,29 @@ def get_action(qf, state):
     return 'keep' if q_keep >= q_replace else 'replace'
 
 
-def classify_replacement(action, state, next_state, max_parity=12, max_mac=20):
+def classify_replacement(event):
     """
-    Classify a replacement event into one of three categories.
-    Identical to local_evaluate.py.
+    Classify the replacement event reported by CowEnv.step() in env.last_event.
+
+    The environment knows which branch it took, so this replaces the earlier
+    inference from (state, next_state), which missed replacements that no longer
+    pass through the springer state and counted deaths in boundary states as
+    involuntary.
+
+    Args:
+        event (str or None): env.last_event after a step: None, 'voluntary',
+            'death', 'forced_parity' or 'forced_mac'.
+
+    Returns:
+        str or None: 'voluntary', 'death', 'involuntary', or None (no replacement)
     """
-    parity, mac, mip, disease = state[:4]          # 5-state: ignore trailing prod_level
-    next_p, next_mac, next_mip, next_d = next_state[:4]
-
-    is_replacement = (next_p == 0 and next_mac == 0 and next_mip == 9)
-    if not is_replacement:
-        return None
-
-    if action == 'replace':
+    if event == 'voluntary':
         return 'voluntary'
-
-    if mip == 9 and parity + 1 > max_parity:
+    if event == 'death':
+        return 'death'
+    if event in ('forced_parity', 'forced_mac'):
         return 'involuntary'
-
-    if mac + 1 > max_mac:
-        return 'involuntary'
-
-    return 'death'
+    return None
 
 
 def evaluate_policy(qf, env, num_episodes=1000, max_steps=180, gamma=0.95,
@@ -124,9 +125,7 @@ def evaluate_policy(qf, env, num_episodes=1000, max_steps=180, gamma=0.95,
 
         for step in range(max_steps):
             current_parity = state[0]
-            parity_counts[current_parity] += 1
             total_steps += 1
-            prod_sum += state[4]        # production level of the cow currently in the stall
 
             action = get_action(qf, state)
             next_state, reward = env.step(action)
@@ -134,7 +133,13 @@ def evaluate_policy(qf, env, num_episodes=1000, max_steps=180, gamma=0.95,
             total_discounted += discount * reward
             discount *= gamma
 
-            repl_type = classify_replacement(action, state, next_state)
+            repl_type = classify_replacement(env.last_event)   # event reported by the environment
+            # Herd structure: count the animal occupying the stall this month. After a voluntary
+            # replacement or a death (both at the beginning of the month) that is the replacement
+            # heifer, counted as parity 0 (springer).
+            heifer_month = repl_type in ('voluntary', 'death')
+            parity_counts[0 if heifer_month else current_parity] += 1
+            prod_sum += next_state[4] if heifer_month else state[4]   # production level of the animal in the stall
             if repl_type is not None:
                 replacement_parity_counts[current_parity] += 1
                 total_replacements += 1
