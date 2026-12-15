@@ -73,14 +73,18 @@ class CowEnv:
 
         prod_level scales the whole lactation curve (and hence milk income and feed/DMI).
         It is drawn once when a cow enters the herd and held constant for her life.
+        Draws outside [PRODUCTION_MULT_MIN, PRODUCTION_MULT_MAX] are redrawn (a true
+        truncated normal), rather than clipped to the bounds.
         """
         _ensure_scenario_loaded()
         mean = animal_constants.PRODUCTION_MULT_MEAN
         sd = animal_constants.PRODUCTION_MULT_SD
         lo = animal_constants.PRODUCTION_MULT_MIN
         hi = animal_constants.PRODUCTION_MULT_MAX
-        draw = np.random.normal(mean, sd)
-        return float(min(max(draw, lo), hi))
+        while True:
+            draw = np.random.normal(mean, sd)
+            if lo <= draw <= hi:
+                return float(draw)
 
     def reset(self):
         """Sample a random valid state with realistic disease prevalence."""
