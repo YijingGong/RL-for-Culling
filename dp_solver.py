@@ -28,7 +28,8 @@ MAC_RANGE    = range(21)   # 0..20
 MIP_RANGE    = range(10)   # 0..9
 DIS_RANGE    = range(2)    # 0/1
 GAMMA        = 0.95
-SPR          = (0, 0, 9, 0)   # springer state a replaced stall returns to
+SPR          = (0, 0, 9, 0)   # springer state the stall enters the month after a forced exit
+FRESH        = (1, 1, 0, 0)   # state after a voluntary replacement (heifer calves within the month)
 MAX_PARITY   = 12
 MAX_MAC      = 20
 SCENARIOS    = ['2025', 'OG', 'OB', 'UG', 'UB']
@@ -68,8 +69,11 @@ def transitions(env, ac, state, action):
     feed = env.calculate_feed_cost(parity, mac, mip, disease)
 
     if action == 'replace':
+        # beginning-of-month replacement: the heifer occupies the stall this month and calves
+        # at its end (mirrors CowEnv._heifer_month)
         slaughter = env.calculate_slaughter_income(parity, disease)
-        return [(1.0, slaughter - ac.REPLACEMENT_COST - feed, SPR)]
+        heifer = ac.CALF_PRICE - env.calculate_feed_cost(0, 0, 9, 0)
+        return [(1.0, slaughter - ac.REPLACEMENT_COST + heifer, FRESH)]
 
     # ---- action == 'keep' ----
     out = []
