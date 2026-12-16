@@ -1,18 +1,18 @@
 ### Economic parameters for dairy cattle in 2025 ###
 # Milk prices
-MILK_PRICE = 22.6 # per cwt, average of 2024 Nov to 2025 Oct (12 months) from USDA uniform milk price https://mymarketnews.ams.usda.gov/filerepo/sites/default/files/3351/2025-11-01/1293713/ams_3351_00065.pdf 
+MILK_PRICE = 22.6 # per cwt, +20% of BL (18.8), Table 3
 # Feed cost
-FEED_COST = 0.19 # unit: kg of DM (https://www.sciencedirect.com/science/article/pii/S0022030224007811#:~:text=Marginal%20Revenue%20and%20Cost,by%20the%20differing%20regression%20estimates)
+FEED_COST = 0.19 # per kg DM, -20% of BL (0.24), Table 3
 
 # Replacement cost
-REPLACEMENT_COST = 1300 # per hd, average of 2024 Nov to 2025 Oct (12 months) from USDA https://mymarketnews.ams.usda.gov/viewReport/2957
+REPLACEMENT_COST = 1300 # per hd, Cabrera 2012 (https://doi.org/10.3168/jds.2011-5214), Table 1 (-53% of BL 2757), Table 3
 # Calf price
-CALF_PRICE = 100 # per hd, average of heifer calf and bull calf 2024 Nov to 2025 Oct (12 months) from USDA https://mymarketnews.ams.usda.gov/viewReport/2957
+CALF_PRICE = 100 # per hd, Cabrera 2012 (https://doi.org/10.3168/jds.2011-5214), Table 1 (-88% of BL 806), Table 3
 # Slaughter prices 
-SLAUGHTER_PRICE = 0.84 # per kg, according to average of 2024 Nov to 2025 Oct (12 months) from USDA https://mymarketnews.ams.usda.gov/viewReport/2957 # avg of $266/cwt for dressed cow (breaker, boner, cutter) * 55% = $146.3/cwt = $146.3/45.3592 kg 3.23/kg
+SLAUGHTER_PRICE = 0.84 # per kg live weight, salvage value in Cabrera 2012 (https://doi.org/10.3168/jds.2011-5214), Table 1 (-70% of BL 2.79), Table 3
 MANUTURE_BODY_WEIGHT = 740.1 # kg, according to Manfei repro paper: https://www.sciencedirect.com/science/article/pii/S0022030223001145#bib66
 # Breeding cost
-BREED_COST_PER_INSEM = 30 # estimated from 1) Manfei repro paper: https://www.sciencedirect.com/science/article/pii/S0022030223001145#bib66 ($15/straw, an arm service as $10/AI); 2)  https://doi.org/10.3389/fvets.2023.1345782: "The costs of reproduction programs are insemination costs (semen US$20/cow and labor US$5/cow) and ultrasound pregnancy monitoring (US$100/h)."
+BREED_COST_PER_INSEM = 25 # Li et al. 2023: https://www.sciencedirect.com/science/article/pii/S0022030223001145#bib66 ($15/straw + $10/AI service)
 
 ### Transitional probabilities and other parameters ###
 # Reproduction
@@ -35,22 +35,15 @@ DEATH_RATE = [0, 0.1725, 0.2244, 0.3154, 0.3725, 0.4117, 0.4949, 0.5072, 0.5496,
 
 # Disease - Mastitis
 MASTITIS_TREATMENT_COST_PER_MONTH = 78 # https://www.sciencedirect.com/science/article/pii/S0022030216308992#tbl8
-MASTITIS_DISEASE_RISK = [0, 0.02, 0.027, 0.045, 0.0495, 0.0545, 0.0600, 0.0660, 0.0726, 0.0799, 0.0879, 0.0967, 0.1064] # https://www.sciencedirect.com/science/article/pii/S0022030294772398 -> convert from "the incidence rates of
-                                                                                                        # clinical mastitis in the period from 1 wk before
-                                                                                                        # calving until 10 mo after calving were 6.6,9.0,
-                                                                                                        # and 14.7 cases per 10,OOO cow days at risk for
-                                                                                                        # first, second, and third lactations, respectively"
-                                                                                                        # Conversion:
-                                                                                                        # 10,000 cow-days ≈ 328 cow-months (10,000 / 30.5)
-                                                                                                        # 6.6/328 = 0.0201
-                                                                                                        # 9.0/328 = 0.0274
-                                                                                                        # 14.7/328 = 0.0448
-                                                                                                        # So the monthly risk is about 2.0%, 2.7%, and 4.5% for parity 1, 2, and 3+, respectively.
-MASTITIS_RECOVER_RATE = 0.65 # https://pmc.ncbi.nlm.nih.gov/articles/PMC8636650/#:~:text=At%20the%20end%20of%20the,14%20and%2021%20post%2Dtreatment. https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2023.1079269/full 
+MASTITIS_DISEASE_RISK = [0, 0.012, 0.022, 0.032, 0.042, 0.042, 0.042, 0.042, 0.042, 0.042, 0.042, 0.042, 0.042] # Bar et al. 2008 (https://doi.org/10.3168/jds.2007-0573), Table 2: monthly risk of a first CM case, estimated from 16,145 lactations in 5 New York herds
+                                                                                                        # parity 1: 0.03 in the first 30 d after calving, 0.01 afterward; parity 2: 0.04, 0.02; parity 3: 0.05, 0.03; parity 4+: 0.06, 0.04
+                                                                                                        # mean over a 10-mo lactation = (first month + 9 x later months) / 10 = 0.012, 0.022, 0.032, 0.042 for parity 1, 2, 3, 4+ (parity 4 to 12 use the 4+ value)
+                                                                                                        # (was Houben et al. 1994: 2.0%, 2.7%, 4.5% for parity 1 to 3, then x1.1 per parity with no source)
+MASTITIS_RECOVER_RATE = 0.65 # Lago et al. 2011 (https://doi.org/10.3168/jds.2010-4046): bacteriological cure within 21 d after treatment was 71% (positive control) and 60% (on-farm culture-based treatment); 0.65 is about their mean
 MASTITIS_SICK_DEATH_RATE_MULTIPLIER = 2.3 #sick, twice of the normal dealth rate (https://www.journalofdairyscience.org/article/S0022-0302(11)00508-X/fulltext, table 5 and 6, but primiparous cows have a higher dealth rate compared to healthy cows, like 10: 1, multiparous has about 2:1)
-MASTITIS_SICK_MILK_PRODUCTION_MULTIPLIER = 0.46 # https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2022.1070051/full: "The average daily milk yield of cows with clinical mastitis (Mean ± SEM; 18.6 ± 0.54 kg) was significantly (p < 0.001) lower than the average daily milk yield of clinical mastitis free cows (40.5 ± 0.29 kg). "
+MASTITIS_SICK_MILK_PRODUCTION_MULTIPLIER = 0.88 # calibrated to Bar et al. 2007 (https://doi.org/10.3168/jds.2007-0145): first-lactation cows lost 164 kg and older cows 253 kg of milk in the 2 mo after CM diagnosis; with 65% monthly recovery a case lasts 1/0.65 = 1.54 mo, so m = 1 - loss / (1.54 x monthly milk in mo 3-4 of lactation, around the median week of a first case) = 0.905 (parity 1), 0.880 (parity 2), 0.889 (parity 3) (was 0.46 from Ameni et al. 2022, the daily yield of treated cows on one farm)
 MASTITIS_SICK_SLAUGHTER_PRICE_MULTIPLIER = 0.95 # slight decrease (https://pmc.ncbi.nlm.nih.gov/articles/PMC8281100/; https://www.sciencedirect.com/science/article/pii/S0022030218308075)
-MASTITIS_SICK_CONCEPTION_RATE_MULTIPLIER = 0.68 #https://www.sciencedirect.com/science/article/pii/S002203022400821X, (Table 4): Fertility impact of CM: +8.42% CI
+MASTITIS_SICK_CONCEPTION_RATE_MULTIPLIER = 0.75 # Fuenzalida et al. 2015 (https://doi.org/10.3168/jds.2014-8997), 4 Wisconsin herds, 3,144 cows: pregnancies per AI at first service were 33.8% in cows with CM from 3 d before to 32 d after AI and 44.9% in healthy cows, 33.8 / 44.9 = 0.75 (adjusted odds ratio 0.67; the model multiplies a probability, so the ratio of proportions is used) (was 0.68 from Rasmussen et al. 2024, Table 4, +8.42% calving interval)
                                                 # assume a 400 days calving interval for healthy cows, then the conception rate drop is about 4% (400 days vs 433.7 days) for mastitis cows
                                                 # assume Baseline conception rate = 0.3 and estus cycle = 21 days
                                                 # solve eqn: 21(1/cr_mas -1) = 21(1/0.3 -1)
