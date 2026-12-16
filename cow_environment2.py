@@ -115,7 +115,7 @@ class CowEnv:
             feed cost for the month, and the next state (1, 1, 0, 0).
         """
         calf_income = animal_constants.CALF_PRICE
-        feed_cost = self.calculate_feed_cost(0, 0, 9, 0)  # springer heifer: fixed 9 kg DM/d
+        feed_cost = self.calculate_feed_cost(0, 0, 9, 0)  # springer heifer: fixed 10 kg DM/d
         return calf_income - feed_cost, (1, 1, 0, 0)
 
     def step(self, action):
@@ -340,7 +340,7 @@ class CowEnv:
     def _estimate_daily_dmi(self, parity, mac, mip, disease):
         """Return daily DMI (kg/d) using milk, body weight, and weeks in milk."""
         if parity == 0:  # heifer springer 
-            return 9 # hard-coded fixed 9 kg/day for springer heifer
+            return 10 # springer heifer, last month before calving: Hayirli et al. 2003 (https://doi.org/10.3168/jds.S0022-0302(03)73762-X), DMI (% BW) = 1.713 - 0.688*exp(0.344*t), t = days pregnant - 280; mean over the last 30 d = 1.65% BW, x 607 kg = 10.0 kg/d
 
         monthly_milk = self.calculate_monthly_milk_production(parity, mac, mip, disease)
         avg_milk_per_day = monthly_milk / 30.0
