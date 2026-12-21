@@ -87,7 +87,9 @@ def _label_falling_parts(ax, cs, fmt, targets, xlim, ylim=(1.5, 11.5)):
     there is line on both sides of the label (so a minus sign cannot be taken for
     the end of a line). Where no such stretch is long enough, the label goes at the
     middle of the line, read top to bottom. Call after the layout is final.
-    One level per clabel call, so a label can only attach to its own line."""
+    Each label is placed at a point on its own line. All levels are passed to
+    clabel because matplotlib 3.8 to 3.10 raise an IndexError when only one level
+    is passed with manual positions."""
     renderer = ax.figure.canvas.get_renderer()
     to_disp = ax.transData.transform
     for k, lvl in enumerate(cs.levels):
@@ -116,11 +118,11 @@ def _label_falling_parts(ax, cs, fmt, targets, xlim, ylim=(1.5, 11.5)):
                     best = (abs(y - ty), x, y)
         if best is not None:
             _, x, y = best
-            ax.clabel(cs, levels=[lvl], fmt=fmt, fontsize=PAPER_FONT, manual=[(x, y)])
+            ax.clabel(cs, levels=cs.levels, fmt=fmt, fontsize=PAPER_FONT, manual=[(x, y)])
         else:
             sg, cum = longest
             x, y = sg[np.argmin(np.abs(cum - cum[-1] / 2))]
-            ax.clabel(cs, levels=[lvl], fmt=fmt, fontsize=PAPER_FONT, manual=[(x, y)])
+            ax.clabel(cs, levels=cs.levels, fmt=fmt, fontsize=PAPER_FONT, manual=[(x, y)])
             lab = cs.labelTexts[-1]
             r = (lab.get_rotation() + 180) % 360 - 180
             if r > 45:                     # reads upward: turn it to read downward
