@@ -702,54 +702,51 @@ def plot_mastitis_cost_figure(q_tables, output_dir):
 # Training curve  (Phase 1 + Phase 2 boundary marked)
 # =============================================================================
 
-def plot_training_curve(all_rewards, output_dir):
-    """Full 1M-episode training curve with Phase 1/2 boundary at 500k."""
+def plot_training_curve(all_rewards, output_dir, shock_episode=500000,
+                        half_window=5000, ma_window=100):
+    """Figure 6: cumulative reward per episode in the 5,000 episodes either side of
+    the shock (BL to UB at episode 500,000), as the mean across seeds of a trailing
+    100-episode moving average, with its 95% CI. A trailing average uses only past
+    episodes, so the curve does not start to fall before the shock."""
+    lo_ep, hi_ep = shock_episode - half_window, shock_episode + half_window
     ma_list = []
     for rewards in all_rewards:
-        arr = np.array(rewards, dtype=float)
-        if len(arr) >= 1000:
-            ma = uniform_filter1d(arr, size=1000, mode="reflect")
-            ma_list.append(ma)
+        arr = np.asarray(rewards, dtype=float)
+        if len(arr) < hi_ep:
+            continue
+        seg = arr[lo_ep - ma_window + 1:hi_ep]
+        csum = np.concatenate([[0.0], np.cumsum(seg)])
+        ma_list.append((csum[ma_window:] - csum[:-ma_window]) / ma_window)
 
     if not ma_list:
-        print("  WARNING: Not enough reward data to plot training curve.")
+        print(f"  WARNING: Fewer than {hi_ep:,} episodes of reward data; "
+              "training curve not plotted.")
         return
 
-    min_len = min(len(m) for m in ma_list)
-    aligned = np.array([m[:min_len] for m in ma_list])
+    aligned = np.array(ma_list)                  # seeds x episodes lo_ep .. hi_ep-1
     mean, lo, hi = compute_ci(aligned, confidence=0.95)
-    episodes = np.arange(min_len)
+    episodes = np.arange(lo_ep, hi_ep)
 
-    fig, ax = plt.subplots(figsize=(14, 6))
+    FS = 8
+    fig, ax = plt.subplots(figsize=(7.3, 2.8))
+    ax.axvspan(lo_ep, shock_episode, alpha=0.08, color='#2ca02c', lw=0, label='Phase 1 (BL)')
+    ax.axvspan(shock_episode, hi_ep, alpha=0.08, color='#e377c2', lw=0, label='Phase 2 (UB)')
+    ax.axvline(x=shock_episode, color='black', linestyle='--', linewidth=1.0, alpha=0.7)
     color = "#5B8DB8"
+    ax.fill_between(episodes, lo, hi, color=color, alpha=0.3, lw=0, zorder=1)
+    ax.plot(episodes, mean, linewidth=1.0, color=color, zorder=2,
+            label=f"Mean \u00b1 95% CI ({len(ma_list)} seeds)")
 
-    phase1_end = min(500000, min_len)
-    ax.axvspan(0, phase1_end, alpha=0.06, color='#2ca02c', label='Phase 1 (BL)')
-    if min_len > 500000:
-        ax.axvspan(500000, min_len, alpha=0.06, color='#e377c2', label='Phase 2 (UB)')
-    ax.axvline(x=500000, color='black', linestyle='--', linewidth=1.5, alpha=0.7,
-               label='Phase boundary (ep 500k)')
+    ax.set_xlim(lo_ep, hi_ep)
+    ax.margins(y=0.08)
+    ticks = np.arange(lo_ep, hi_ep + 1, 1000)
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([f"{t // 1000}k" for t in ticks], fontsize=FS)
+    ax.tick_params(axis='y', labelsize=FS)
+    ax.set_xlabel("Training Episode", fontsize=FS)
+    ax.set_ylabel("Cumulative Reward per Episode ($)", fontsize=FS)
+    ax.legend(fontsize=FS, loc="center right", framealpha=0.9)
 
-    ax.fill_between(episodes, lo, hi, color=color, alpha=0.25, zorder=1)
-    ax.plot(episodes, mean, linewidth=2, color=color, zorder=2,
-            label=f"Mean +/- 95% CI ({len(ma_list)} seeds)")
-
-    ax.axhline(y=0, color="black", linestyle="--", linewidth=0.8, alpha=0.4)
-    ax.set_xlabel("Training Episode", fontsize=16)
-    ax.set_ylabel("Cumulative Reward per Episode ($)", fontsize=16)
-    ax.set_title(f"{SCENARIO_NAME} -- Training Convergence\n"
-                 f"(1,000-episode moving average +/- 95% CI across seeds)",
-                 fontsize=17, fontweight="bold")
-    ax.legend(fontsize=13, loc="lower right")
-    ax.grid(True, alpha=0.3)
-
-    max_ep = min_len
-    xticks = list(range(0, max_ep + 1, 100000))
-    ax.set_xticks(xticks)
-    ax.set_xticklabels([f"{x//1000}k" for x in xticks], fontsize=14)
-    ax.tick_params(axis='y', labelsize=14)
-
-    fig.tight_layout()
     path = output_dir / f"{SCENARIO_CODE}_training_curve.png"
     fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(fig)
