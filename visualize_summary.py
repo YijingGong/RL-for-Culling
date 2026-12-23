@@ -227,6 +227,7 @@ def main():
     parities = list(range(0, 13))
     parity_labels = ['Spr'] + [str(p) for p in range(1, 13)]
 
+    highest_value = 0.0  # highest plotted stall value, used to leave room for the legend
     for scenario in scenario_order:
         if scenario not in eval_data:
             continue
@@ -255,17 +256,24 @@ def main():
         x = np.arange(len(parities))
         ax_c.errorbar(x, plot_means, yerr=plot_ses, marker='o', markersize=2.5,
                       linewidth=1.2, color=color, label=name, capsize=2)
+        highest_value = max(highest_value, np.nanmax(plot_means))
 
     ax_c.set_xticks(np.arange(len(parities)))
     ax_c.set_xticklabels(parity_labels, fontsize=FS_TICK)
     ax_c.set_xlabel("Parity", fontsize=FS_LABEL)
     ax_c.set_ylabel("Expected Stall Value ($)", fontsize=FS_LABEL)
-    ax_c.set_ylim(bottom=0)
+    # The y-axis ends at the first multiple of 1,500 that is at least 20% above the
+    # highest line, so the top line does not touch the frame and the one-row legend
+    # fits above it.
+    y_top = 1500 * np.ceil(highest_value * 1.2 / 1500) if highest_value > 0 else None
+    ax_c.set_ylim(0, y_top)
     ax_c.yaxis.set_major_locator(MultipleLocator(1500))
     ax_c.set_title("Expected Stall Value by Cow Parity",
                    fontsize=FS_TITLE, fontweight="bold")
     ax_c.tick_params(axis="y", labelsize=FS_TICK)
-    # Colours match the legends in panels (a) and (c); no legend here so it does not cover the lines.
+    ax_c.legend(fontsize=FS_LEGEND, loc="upper center", ncol=len(scenario_order),
+                framealpha=0.9, handlelength=1.2, handletextpad=0.4,
+                columnspacing=0.8, borderaxespad=0.3)
     add_subplot_label(ax_c, 'b', x=-0.15, y=1.1)
 
     # ----- (c) Steady-State Herd Parity Distribution -----
