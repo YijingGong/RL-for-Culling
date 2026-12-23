@@ -262,16 +262,16 @@ def main():
     ax_c.set_xticklabels(parity_labels, fontsize=FS_TICK)
     ax_c.set_xlabel("Parity", fontsize=FS_LABEL)
     ax_c.set_ylabel("Expected Stall Value ($)", fontsize=FS_LABEL)
-    # The y-axis ends at the first multiple of 1,500 that is at least 20% above the
-    # highest line, so the top line does not touch the frame and the one-row legend
-    # fits above it.
-    y_top = 1500 * np.ceil(highest_value * 1.2 / 1500) if highest_value > 0 else None
+    # The y-axis ends at the first multiple of 1,500 above the highest line, so the
+    # top line does not touch the frame and the top tick is labelled.
+    y_top = 1500 * np.ceil(highest_value * 1.02 / 1500) if highest_value > 0 else None
     ax_c.set_ylim(0, y_top)
     ax_c.yaxis.set_major_locator(MultipleLocator(1500))
     ax_c.set_title("Expected Stall Value by Cow Parity",
                    fontsize=FS_TITLE, fontweight="bold")
     ax_c.tick_params(axis="y", labelsize=FS_TICK)
-    ax_c.legend(fontsize=FS_LEGEND, loc="upper center", ncol=len(scenario_order),
+    # one-row legend in the empty band under the lowest line (OB)
+    ax_c.legend(fontsize=FS_LEGEND, loc="lower center", ncol=len(scenario_order),
                 framealpha=0.9, handlelength=1.2, handletextpad=0.4,
                 columnspacing=0.8, borderaxespad=0.3)
     add_subplot_label(ax_c, 'b', x=-0.15, y=1.1)
