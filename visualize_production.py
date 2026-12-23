@@ -355,6 +355,7 @@ def _label_with_gap(ax, cs, fmt, targets, xlim, pad_pt=2.0, ref_lines=()):
     pad = pad_pt * fig.dpi / 72.0
     paths = cs.get_paths()
     min_run = 3.0 * fig.dpi / 72.0      # drop leftover pieces shorter than 3 pt
+    min_cut_run = 6.0 * fig.dpi / 72.0  # and pieces next to a label shorter than 6 pt
     rects = []
 
     def _runs(dq, inside):
@@ -368,7 +369,11 @@ def _label_with_gap(ax, cs, fmt, targets, xlim, pad_pt=2.0, ref_lines=()):
         edges = np.flatnonzero(np.diff(np.concatenate([[0], out.astype(int), [0]])))
         for s0, s1 in zip(edges[::2], edges[1::2]):
             run = dense[s0:s1]
-            if len(run) >= 2 and np.hypot(*np.diff(run, axis=0).T).sum() >= min_run:
+            # a piece cut by a label at either end is a stub where a stepped line
+            # leaves and re-enters the label's tilted box: keep it only if it is long
+            next_to_label = s0 > 0 or s1 < len(dense)
+            shortest = min_cut_run if next_to_label else min_run
+            if len(run) >= 2 and np.hypot(*np.diff(run, axis=0).T).sum() >= shortest:
                 yield run
 
     # every line in the panel, as dense display points, for the clear-space check
