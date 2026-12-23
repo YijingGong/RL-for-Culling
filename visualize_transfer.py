@@ -305,7 +305,7 @@ def plot_heatmap(ax, heatmap, parities, macs, title, cmap="RdYlGn",
     return im
 
 
-def plot_line_chart_combined(q_tables, parity, title, ax, smooth=True,
+def plot_line_chart_combined(q_tables, parity, title, ax, smooth=False,
                              fs_scale=1.0, ylabel="Q(Keep) − Q(Replace)",
                              legend=True, lw=2, ms=3.5, grid=True, xtick_step=2,
                              font_size=None, title_size=None, title_weight="bold"):
@@ -471,7 +471,7 @@ def plot_option_d(q_tables, output_dir, scenario_code=SCENARIO_CODE):
     bottom_axes = []
     for col, (parity, title) in enumerate([(1, "Parity 1"), (3, "Parity 3"), (5, "Parity 5")]):
         ax = fig.add_subplot(bottom[col])
-        plot_line_chart_combined(q_tables, parity, title, ax, smooth=True,
+        plot_line_chart_combined(q_tables, parity, title, ax, smooth=False,
                                  ylabel="Cow value ($)", legend=False, lw=LW, ms=MS,
                                  grid=False, xtick_step=4, font_size=FONT,
                                  title_size=TITLE_FS)
@@ -562,7 +562,7 @@ def plot_standalone_line_plots(q_tables, output_dir):
     fig, axes = plt.subplots(4, 3, figsize=(18, 20))
     for idx, parity in enumerate(range(1, 13)):
         plot_line_chart_combined(q_tables, parity, f"Parity {parity}",
-                                 axes.flatten()[idx], smooth=True)
+                                 axes.flatten()[idx], smooth=False)
     fig.suptitle(f"{SCENARIO_NAME} -- Replacement Decision: Healthy vs Mastitis\n"
                  f"(Mean +/- SE across {n_seeds} seeds)",
                  fontsize=16, fontweight="bold", y=1.01)
