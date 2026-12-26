@@ -4,6 +4,18 @@ Code for **"Optimizing Dairy Cow Replacement Decisions Using Deep Reinforcement 
 
 A Deep Q-Network (DQN) agent is trained to make monthly keep-vs-replace decisions for individual dairy cows, with the goal of maximizing the expected discounted sum of net returns over a 15-year horizon. The agent is trained from scratch under five economic scenarios and evaluated against the dairy replacement literature.
 
+## Branches
+
+The manuscript uses three branches of this repository:
+
+| Branch | Model in the manuscript |
+|---|---|
+| `main` (this branch) | Four-variable DQN (parity, MAC, MIP, CM), Experiment 1 |
+| `production-state-variable` | Five-variable DQN with a continuous production level: Experiment 1 and the economic-shock experiment (Experiment 2) |
+| `dp-benchmark` | Exact dynamic-programming (value iteration) benchmark for the four-variable model |
+
+The versions used for the submitted revision are tagged `r3-submitted-main`, `r3-submitted-prod`, and `r3-submitted-dp`.
+
 ## Project layout
 
 ```
